@@ -10,6 +10,8 @@ import base64
 def b64(p,m): return 'data:'+m+';base64,'+base64.b64encode(open(d+p,'rb').read()).decode()
 js=js.replace('%%HDR%%',b64('assets/header.jpg','image/jpeg'))
 for n in ['home','work','kids']: js=js.replace('%%'+n+'%%',b64('assets/'+n+'.png','image/png'))
+gapi=os.environ.get('GOOGLE_PLACES_API_KEY','')
+if gapi:js=js.replace("const GAPI_KEY=''","const GAPI_KEY='"+gapi+"'")
 html=head+'<style>\n'+css+'</style>\n'+open(d+'src/body.html').read()+'<script>\n'+js+'\nboot();\n</script>\n</body>\n</html>\n'
 open(d+'index.html','w').write(html)
 print(len(html))

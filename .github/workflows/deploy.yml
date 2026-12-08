@@ -23,6 +23,8 @@ jobs:
 
       - name: Build index.html
         run: python3 build.py
+        env:
+          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
 
       - name: Zip deploy files
         run: |
