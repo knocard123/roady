@@ -2,8 +2,8 @@
 **Date:** December 8, 2026  
 **Owner:** Rob Pickering, ThirdShift Technologies  
 **Artifact (live preview):** https://claude.ai/artifact/UP31vcjeLhn2Jo7BL8AVyT  
-**Netlify site (placeholder):** https://roady-app.netlify.app  
-**Netlify dashboard:** https://app.netlify.com/projects/roady-app  
+**Netlify site:** https://roadyai.netlify.app  
+**Netlify dashboard:** https://app.netlify.com/projects/roadyai  
 
 ---
 
@@ -26,10 +26,10 @@ netlify login
 # Deploy the single-file app
 netlify deploy --dir=. --site=63252182-d340-483d-92b1-10ce22bf3d99 --prod
 ```
-Target URL: **https://roady-app.netlify.app**  
+Target URL: **https://roadyai.netlify.app**  
 Site ID: `63252182-d340-483d-92b1-10ce22bf3d99`
 
-After deploy, rename the site in Netlify dashboard to `roady-app` if not already set.
+Site is live and auto-deploys on every push to main via GitHub Actions.
 
 ### 2. Connect Custom Domain (when ready)
 Rob will provide domain. Set up in Netlify → Domain settings.
