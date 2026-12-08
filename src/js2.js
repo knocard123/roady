@@ -190,6 +190,19 @@ function cardHtml(c){
   if(c.k==='stops')return `<button class="btn primary block" data-act="stops" data-q="${esc(c.q)}">${ic('search')} Find ${esc(c.q)} along your route</button>`;
   if(c.k==='brief')return `<button class="btn primary block" data-act="brief" data-name="${esc(c.name)}" data-id="${c.id||''}">${ic('route')} Open the trip briefing</button>`;
   if(c.k==='paste')return `<button class="btn primary block" data-act="pastesheet">📋 Review pasted address</button>`;
+  if(c.k==='placelist'){
+    const items=c.places.map(p=>{
+      const name=(p.displayName&&p.displayName.text)||'Unknown';
+      const addr=(p.formattedAddress||'').split(',').slice(0,2).join(',');
+      const rating=p.rating?` · ★ ${p.rating.toFixed(1)}`:'';
+      const openNow=p.regularOpeningHours&&p.regularOpeningHours.openNow;
+      const badge=openNow===true?`<span class="chip" style="flex-shrink:0;background:rgba(5,150,105,.15);color:#059669">Open</span>`:openNow===false?`<span class="chip gray" style="flex-shrink:0">Closed</span>`:'';
+      const dest={name,addr:p.formattedAddress||'',area:'',lat:p.location&&p.location.latitude,lng:p.location&&p.location.longitude};
+      const pdata=JSON.stringify({name,cat:'',area:addr,addr:p.formattedAddress||'',emoji:'📍',placeId:p.id,lat:p.location&&p.location.latitude,lng:p.location&&p.location.longitude,rating:p.rating||0,phone:p.nationalPhoneNumber||''});
+      return `<button class="lrow" data-act="showplace" data-place='${esc(pdata)}'><span class="circle emoji">📍</span><div class="grow"><div class="t">${esc(name)}</div><div class="s ell">${esc(addr)}${rating}</div></div>${badge}<span class="pill go">${c.navVerb?'Go':'View'}</span></button>`;
+    });
+    return `<div class="card flush">${items.join('')}</div>`;
+  }
   return'';
 }
 const glyphInline=k=>`<svg viewBox="0 0 24 24" style="width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round">${GLY[k]}</svg>`;
@@ -236,19 +249,31 @@ let PASTE={text:'',addrs:[],sel:0};
 function resultSheet(p){
   ctx.place=p;
   const isFav=!!p.id&&!!fav(p.id);
-  const rest=/restaurant|pizza|cafe|coffee|food|grill|bar|kitchen|ice cream/i.test(p.cat||'')||/🍝|🍕|🥙|☕|🍦|🍽/.test(p.emoji||'');
-  sheet(`<div class="row" style="align-items:flex-start;margin-bottom:12px"><span class="circle lg emoji">${esc(p.emoji||'📍')}</span><div class="grow"><h2 class="h2">${esc(p.name)}</h2><div class="cap" style="margin-top:2px">${esc([p.cat,p.area||p.addr].filter(Boolean).join(' · '))}</div></div><button class="iconbtn sm" data-act="closesheet" aria-label="Close">${ic('close')}</button></div>
-  <div class="row" style="flex-wrap:wrap;gap:8px"><span class="chip gray" title="Hours load live in the full app">Hours not verified</span><span class="chip gray">★ Rating not loaded</span>${p.sample?`<span class="chip warn">Sample place</span>`:''}</div>
+  const rest=/restaurant|pizza|cafe|coffee|food|grill|bar|kitchen|ice cream/i.test(p.cat||’’)||/🍝|🍕|🥙|☕|🍦|🍽/.test(p.emoji||’’);
+  const hasLive=!!p.placeId;
+  const callHref=p.phone?`tel:${p.phone}`:hoursUrl(p);
+  sheet(`<div class="row" style="align-items:flex-start;margin-bottom:12px"><span class="circle lg emoji">${esc(p.emoji||’📍’)}</span><div class="grow"><h2 class="h2">${esc(p.name)}</h2><div class="cap" style="margin-top:2px">${esc([p.cat,p.area||p.addr].filter(Boolean).join(‘ · ‘))}</div></div><button class="iconbtn sm" data-act="closesheet" aria-label="Close">${ic(‘close’)}</button></div>
+  <div class="row" style="flex-wrap:wrap;gap:8px" id="plinfo"><span class="chip gray" id="ph-hrs">${hasLive?’Loading hours…’:’Hours not verified’}</span><span class="chip ${p.rating?’’:’gray’}" id="ph-rat">${p.rating?`★ ${p.rating.toFixed(1)}`:(hasLive?’Loading rating…’:’★ Rating not loaded’)}</span>${p.sample?`<span class="chip warn">Sample place</span>`:’’}</div>
   <div class="stats" style="margin-top:12px"><div><div class="stat">—</div><div class="cap">Drive time</div></div><div><div class="stat">—</div><div class="cap">Distance</div></div><div><div class="stat">—</div><div class="cap">Traffic</div></div></div>
-  <p class="cap" style="margin:6px 4px 0">Live drive time, hours and traffic need your GPS and a data feed. They show here once those are connected.</p>
+  <p class="cap" style="margin:6px 4px 0">Live drive time and traffic need your GPS. They show here once connected.</p>
   <div class="ans" id="aians" style="margin-top:12px"><span class="cap">Asking Claude…</span></div>
-  <div class="row" style="margin-top:14px">${goLink(destOf(p),'btn primary grow','Directions',{id:p.id})}<a class="btn secondary grow" href="${esc(hoursUrl(p))}" target="_blank" rel="noopener">${ic('phone')} Call</a></div>
-  <div class="row" style="margin-top:10px"><button class="btn secondary grow" data-act="book" data-id="${p.id||''}" data-name="${esc(p.name)}">${ic('mark')} Book</button>${rest?`<button class="btn secondary grow" data-act="order" data-id="${p.id||''}" data-name="${esc(p.name)}">🥡 Order</button>`:''}<button class="btn secondary grow" data-act="${isFav?'profile':'savepl'}" data-id="${p.id||''}">${isFav?'Saved ✓':'Save'}</button></div>
-  <div class="row" style="margin-top:10px"><button class="btn secondary grow sm" data-act="chooser" data-dest='${esc(JSON.stringify(destOf(p)))}' data-id="${p.id||''}">Choose nav app</button><button class="btn secondary grow sm" data-act="brief" data-name="${esc(p.name)}" data-id="${p.id||''}">Trip briefing</button></div>`);
+  <div class="row" style="margin-top:14px">${goLink(destOf(p),’btn primary grow’,’Directions’,{id:p.id,lat:p.lat,lng:p.lng})}<a class="btn secondary grow" id="ph-call" href="${esc(callHref)}" target="_blank" rel="noopener">${ic(‘phone’)} Call</a></div>
+  <div class="row" style="margin-top:10px"><button class="btn secondary grow" data-act="book" data-id="${p.id||’’}" data-name="${esc(p.name)}">${ic(‘mark’)} Book</button>${rest?`<button class="btn secondary grow" data-act="order" data-id="${p.id||’’}" data-name="${esc(p.name)}">🥡 Order</button>`:’’}<button class="btn secondary grow" data-act="${isFav?’profile’:’savepl’}" data-id="${p.id||’’}">${isFav?’Saved ✓’:’Save’}</button></div>
+  <div class="row" style="margin-top:10px"><button class="btn secondary grow sm" data-act="chooser" data-dest=’${esc(JSON.stringify(destOf(p)))}’ data-id="${p.id||’’}">Choose nav app</button><button class="btn secondary grow sm" data-act="brief" data-name="${esc(p.name)}" data-id="${p.id||’’}">Trip briefing</button></div>`);
+  if(hasLive&&typeof fetchPlaceDetails===’function’){
+    const sig=p.name;
+    fetchPlaceDetails(p.placeId).then(d=>{
+      if(!d||d.error||ctx.place.name!==sig)return;
+      const hrsEl=$(‘#ph-hrs’),ratEl=$(‘#ph-rat’),callEl=$(‘#ph-call’);
+      if(hrsEl){const open=d.regularOpeningHours&&d.regularOpeningHours.openNow;hrsEl.textContent=open===true?’Open now’:open===false?’Closed now’:’Hours unknown’;hrsEl.className=`chip${open===true?’ ‘:’gray’}`}
+      if(ratEl&&d.rating){ratEl.textContent=`★ ${d.rating.toFixed(1)}${d.userRatingCount?` (${d.userRatingCount.toLocaleString()})`:’’}`; ratEl.className=’chip’}
+      if(callEl&&d.nationalPhoneNumber){callEl.href=`tel:${d.nationalPhoneNumber}`;p.phone=d.nationalPhoneNumber}
+    });
+  }
   if(SAMPLE){
     const sig=p.name;
-    SAMPLE.json(`In one or two short sentences, tell a driver what ${p.name}${p.area?' ('+p.area+')':''} is known for, using only general knowledge. Never state hours, prices, ratings or phone numbers. Reply as JSON: {"answer":"..."}`,{modelTier:'quick',cache:true}).then(r=>{const el=$('#aians');if(el&&ctx.place&&ctx.place.name===sig)el.innerHTML=`${esc(r.answer||'')}<div class="cap" style="margin-top:4px">Claude’s general knowledge, not live data.</div>`}).catch(()=>{const el=$('#aians');if(el)el.innerHTML='<span class="cap">Claude’s summary isn’t available right now.</span>'});
-  }else setTimeout(()=>{const el=$('#aians');if(el)el.innerHTML='<span class="cap">Claude summaries appear when this page runs inside Claude.</span>'},0);
+    SAMPLE.json(`In one or two short sentences, tell a driver what ${p.name}${p.area?’ (‘+p.area+’)’:’’} is known for, using only general knowledge. Never state hours, prices, ratings or phone numbers. Reply as JSON: {"answer":"..."}`,{modelTier:’quick’,cache:true}).then(r=>{const el=$(‘#aians’);if(el&&ctx.place&&ctx.place.name===sig)el.innerHTML=`${esc(r.answer||’’)}<div class="cap" style="margin-top:4px">Claude’s general knowledge, not live data.</div>`}).catch(()=>{const el=$(‘#aians’);if(el)el.innerHTML=’<span class="cap">Claude’s summary isn’t available right now.</span>’});
+  }else setTimeout(()=>{const el=$(‘#aians’);if(el)el.innerHTML=’<span class="cap">Claude summaries appear when this page runs inside Claude.</span>’},0);
 }
 
 /* ---- navigation chooser (13) + handoff (14) ---- */
@@ -262,7 +287,7 @@ function paintChooser(){
   sheet(`<h2 class="h2">${CH.dest?'Navigate with':'Preferred navigation'}</h2><p class="cap" style="margin:4px 0 14px">${CH.dest?`To ${esc(CH.dest.name)}`:'Used when you tap GO or a place.'}</p><div class="stack">${['waze','google','apple'].map(opt).join('')}</div>
   ${S.avoid?`<p class="cap" style="margin:10px 4px 0">Avoid highways is on. Google Maps honors it fully. Waze and Apple Maps only partly, so you may need to set it in the app.</p>`:''}
   ${CH.dest?`<button class="row" style="margin:14px 4px 0;min-height:48px;width:100%;text-align:left" data-act="chmake" role="switch" aria-checked="${CH.make}"><span class="toggle ${CH.make?'on':''}"></span><span>Make ${NAVS[CH.app].name} my default</span></button>
-  ${goLink(CH.dest,'btn primary block','Start trip',{app:CH.app,id:CH.id}).replace('<a ','<a data-ch="1" ').replace('style=','style=')}`.replace('class="btn primary block"','class="btn primary block" style="margin-top:14px"'):`<button class="btn primary block" style="margin-top:14px" data-act="closesheet">Done</button>`}`);
+  ${goLink(CH.dest,'btn primary block','Start trip',{app:CH.app,id:CH.id}).replace('<a ','<a data-ch="1" ').replace('style=','style=')}`.replace('class="btn primary block"','class="btn primary block" style="margin-top:14px"'):`<div class="row" style="margin-top:14px;gap:10px"><button class="btn secondary grow" data-act="navtrip" data-k="${CH.app}">Just this trip</button><button class="btn primary grow" data-act="navdefault" data-k="${CH.app}">Make default</button></div>`}`);
 }
 function handoffScreen(){
   const {dest,app,id,note}=cur().p;const nm=NAVS[app].name;

@@ -4,6 +4,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>Math.random().toString(36).slice(2,9);
 const KEY='roady.v1';
 const NAVS={waze:{name:'Waze',partial:true},google:{name:'Google Maps',partial:false},apple:{name:'Apple Maps',partial:true}};
+const GAPI_KEY=''; // Google Places API (New) key — paste yours here
+let sessionNav=null; // per-session nav override (resets on reload); null = use S.nav
 
 const today=()=>new Date().toISOString();
 const fmtDate=iso=>{try{return new Date(iso).toLocaleDateString('en-US',{month:'short',year:'numeric'})}catch(e){return''}};
@@ -142,7 +144,7 @@ const hoursUrl=p=>`https://www.google.com/maps/search/?api=1&query=${encodeURICo
 const destOf=x=>({name:x.name,addr:x.addr||'',area:x.area||'',lat:x.lat,lng:x.lng});
 /* A tappable "Go" anchor. data-trip records the trip when tapped (we never claim the app opened). */
 function goLink(dest,cls,label,o={}){
-  const app=o.app||S.nav;
+  const app=o.app||sessionNav||S.nav;
   return `<a class="${cls}" href="${esc(navUrl(app,dest,o))}" target="_blank" rel="noopener" data-trip="${esc(JSON.stringify({name:dest.name,addr:dest.addr||'',area:dest.area||'',app,id:o.id||''}))}">${label}</a>`;
 }
 function recordTrip(t){

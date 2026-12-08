@@ -39,6 +39,17 @@ function localIntent(raw){
   if(/avoid highways/.test(l))return{type:'setting',k:'avoid',v:!/\b(off|stop|don't|do not|disable)\b/.test(l)};
   if(/\b(i parked|i'm parked|im parked|parked here|park here|save my parking|remember where i parked)\b/.test(l))return{type:'park'};
   if(/\b(back to my car|find my car|where('s| is) my car|where did i park|take me to my car)\b/.test(l))return{type:'backcar'};
+  let m2;
+  if((m2=l.match(/\b(?:set|update|change)\b.{0,20}\b(home|work|kids?|family|school)\b.{0,10}\bto\b\s+(.+)/i))){
+    const slot={home:'h',work:'w',kids:'k',kid:'k',family:'k',school:'k'}[m2[1].toLowerCase()]||'h';
+    const addr=m2[2].trim().replace(/[.?!]+$/,'');
+    if(addr.length>3)return{type:'setaddr',slot,addr};
+  }
+  if((m2=l.match(/^(?:my|our)\s+(home|house|work|office|kids?|family)\b.{0,15}(?:is|are)\s+(?:at\b|on\b|in\b)?\s*(.+)/i))){
+    const slot={home:'h',house:'h',work:'w',office:'w',kids:'k',kid:'k',family:'k'}[m2[1].toLowerCase()]||'h';
+    const addr=m2[2].trim().replace(/[.?!]+$/,'');
+    if(addr.length>3)return{type:'setaddr',slot,addr};
+  }
   const addrs=findAddresses(t);
   if(addrs.length&&(t.length>48||addrs.length>1))return{type:'paste',text:t};
   let app=null;const ov=l.match(/\b(?:using|in|with|via|on)\s+(waze|google maps|apple maps)\b/);
@@ -82,6 +93,48 @@ function mapClaude(c){
   return null;
 }
 
+/* ---- Google Places API (New) helpers ---- */
+async function fetchPlaceDetails(placeId){
+  if(!GAPI_KEY)return null;
+  try{
+    const r=await fetch(`https://places.googleapis.com/v1/places/${placeId}`,{
+      headers:{'X-Goog-Api-Key':GAPI_KEY,
+        'X-Goog-FieldMask':'id,displayName,formattedAddress,nationalPhoneNumber,regularOpeningHours,rating,userRatingCount,businessStatus'}
+    });
+    return await r.json();
+  }catch(e){return null}
+}
+async function placesSearch(query,navVerb,raw){
+  if(!GAPI_KEY){
+    const nm=query.replace(/\b\w/g,c=>c.toUpperCase());
+    await runIntent({type:navVerb?'nav':'open',dest:{name:nm,addr:'',area:''},adhoc:true,navVerb},raw);
+    return;
+  }
+  const busy=addMsg('a','',[]);busy.busy=true;render();
+  const pos=await getPos();
+  const body={textQuery:query,maxResultCount:3,rankPreference:'DISTANCE'};
+  if(pos)body.locationBias={circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:50000}};
+  try{
+    const r=await fetch('https://places.googleapis.com/v1/places:searchText',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-Goog-Api-Key':GAPI_KEY,
+        'X-Goog-FieldMask':'places.id,places.displayName,places.formattedAddress,places.rating,places.businessStatus,places.location,places.regularOpeningHours,places.nationalPhoneNumber,places.userRatingCount'},
+      body:JSON.stringify(body)
+    });
+    const d=await r.json();
+    convo.splice(convo.indexOf(busy),1);
+    if(d.error)throw new Error(d.error.message||'API error');
+    if(!d.places||!d.places.length){addMsg('a',`I couldn't find "${query}" near you. Try a different name.`);render();return;}
+    const places=d.places.slice(0,3);
+    addMsg('a',`Here ${places.length===1?'is':'are'} ${places.length} near you:`,[{k:'placelist',places,navVerb,query}]);
+    render();
+  }catch(e){
+    convo.splice(convo.indexOf(busy),1);
+    const nm=query.replace(/\b\w/g,c=>c.toUpperCase());
+    await runIntent({type:navVerb?'nav':'open',dest:{name:nm,addr:'',area:''},adhoc:true,navVerb},raw);
+  }
+}
+
 /* ---- run an intent ---- */
 async function handle(text){
   if(cur().s!=='chat'){tab='search';stack=[{s:'chat',p:{}}]}
@@ -89,10 +142,15 @@ async function handle(text){
   addMsg('u',text);
   let a=localIntent(text);
   if(!a&&SAMPLE){const b=addMsg('a','',[]);b.busy=true;render();a=mapClaude(await claudeIntent(text));convo.splice(convo.indexOf(b),1)}
-  if(!a){const nm=text.replace(/^(take me to|go to|navigate to|directions to|find|search for)\s+/i,'').replace(/[?.!]+$/,'').trim();a={type:/\b(take me|go to|navigate|directions)\b/i.test(text)?'nav':'open',dest:{name:nm.replace(/\b\w/g,c=>c.toUpperCase()),addr:'',area:''},adhoc:true,navVerb:/\b(take me|go to|navigate|directions)\b/i.test(text)}}
+  if(!a){
+    const nm=text.replace(/^(take me to|go to|navigate to|directions to|find|search for)\s+/i,'').replace(/[?.!]+$/,'').trim();
+    const navV=/\b(take me|go to|navigate|directions)\b/i.test(text);
+    await placesSearch(nm,navV,text);
+    return;
+  }
   await runIntent(a,text);
 }
-function appFor(a){return a.app||S.nav}
+function appFor(a){return a.app||sessionNav||S.nav}
 async function runIntent(a,text){
   switch(a.type){
   case'setting':{
@@ -102,6 +160,12 @@ async function runIntent(a,text){
     if(a.k==='template'){S.template=a.v;addMsg('a',`Switched to the ${TMPL[a.v]} template.`)}
     if(a.k==='avoid'){S.avoid=a.v;addMsg('a',`Avoid highways is ${a.v?'on. Google Maps honors it fully, Waze and Apple Maps only partly.':'off.'}`)}
     save();render();say(convo[convo.length-1].t);break}
+  case'setaddr':{
+    const h=S.hot.find(x=>x.id===a.slot)||(a.slot==='k'?S.hot.find(x=>/kid/i.test(x.name)):null);
+    if(!h){addMsg('a','I couldn't match that to Home, Work, or Kids. Tap a hot button to edit it directly.');break}
+    h.addr=a.addr;save();
+    addMsg('a',`Got it — ${esc(h.name)} is now set to ${esc(a.addr)}.`);
+    say(`${h.name} updated.`);render();break}
   case'park':return doPark();
   case'backcar':{
     const p=S.parked;
@@ -253,6 +317,8 @@ const ACT={
   closesheet:()=>closeSheet(),
   navsheet:()=>chooserSheet(null),
   setnav:el=>{S.nav=el.dataset.k;save();if(LAYER.includes('navopt')&&!CH.dest){CH.app=S.nav;paintChooser()}else if(LAYER.includes('drawer'))refreshDrawer();else render()},
+  navtrip:el=>{sessionNav=el.dataset.k;closeSheet();toast(`Using ${NAVS[el.dataset.k].name} until you close the app.`)},
+  navdefault:el=>{S.nav=el.dataset.k;sessionNav=null;save();closeSheet();toast(`${NAVS[el.dataset.k].name} is now your default.`)},
   toggledrive:()=>{S.drive=!S.drive;save();render();refreshDrawer()},
   toggledark:()=>{S.theme=S.theme==='dark'?'light':'dark';save();render();refreshDrawer()},
   toggleavoid:()=>{S.avoid=!S.avoid;save();render()},
@@ -270,6 +336,7 @@ const ACT={
   mvup:el=>moveItem(el,-1),mvdn:el=>moveItem(el,1),
   rmplace:el=>{const w=el.dataset.w;if(w==='top')S.shortcuts=S.shortcuts.filter(x=>x!==el.dataset.id);else{const f=S.folders.find(x=>x.id===w);if(f)f.items=f.items.filter(x=>x!==el.dataset.id)}save();render()},
   addshort:el=>{S.shortcuts.push(el.dataset.id);save();render()},
+  showplace:el=>{if(!el.dataset.place)return;try{const p=JSON.parse(el.dataset.place);LAYER='';resultSheet(p)}catch(e){}},
   profile:el=>{if(el.dataset.id){LAYER='';go('profile',{id:el.dataset.id})}},
   visited:el=>{const x=fav(el.dataset.id);if(x){x.visits=x.visits||[];x.visits.push(today());x.visited=today();save();render();toast('Visit saved.')}},
   delplace:el=>confirmSheet('Delete this favorite?','It’s removed from every folder and can’t be undone.','confirmdel',el.dataset.id,'Delete'),
