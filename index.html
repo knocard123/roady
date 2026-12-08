@@ -691,7 +691,7 @@ function duoRow(){
   }).join('')+`</div>`;
 }
 let WX=null;
-const WMO=c=>c===0?'Sunny':c<=2?'Partly Cloudy':c===3?'Cloudy':c<=48?'Foggy':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':'Storms';
+const WMO=(c,day=1)=>c===0?(day?'Sunny':'Clear'):c<=2?'Partly Cloudy':c===3?'Cloudy':c<=48?'Foggy':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':'Storms';
 let WX_ERR=false;
 const commuteHot=()=>{const w=S.hot.find(h=>h.id==='w'&&h.addr),h=S.hot.find(h=>h.id==='h'&&h.addr);return (new Date().getHours()<12?w||h:h||w)||S.hot.find(x=>x.addr)||null};
 function wxBanner(){
@@ -1810,19 +1810,27 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(LISTEN){ACT.canc
 /* ---- boot ---- */
 /* weather banner: Open-Meteo (no key) + city name. Loads on open; the phone asks once for location. */
 const placeName=g=>{const a=(g&&g.address)||{};return a.city||a.town||a.village||a.hamlet||a.suburb||a.municipality||a.county||'Near you'};
+async function wxFor(lat,lng,city,exact){
+  const [w,g]=await Promise.all([
+    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,is_day&temperature_unit=fahrenheit`).then(r=>r.json()),
+    city?Promise.resolve(null):fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&format=jsonv2&zoom=10&addressdetails=1`).then(r=>r.json()).catch(()=>({}))
+  ]);
+  if(!exact&&WX&&WX.exact)return;
+  WX={lat,lng,t:Math.round(w.current.temperature_2m),desc:WMO(w.current.weather_code,w.current.is_day),city:city||placeName(g),exact};
+  WX_ERR=false;if(cur().s==='home')render();
+}
+/* weather shows the moment the app opens: first for your approximate area (from your connection),
+   then for your exact spot once the phone shares GPS */
 async function loadWx(tapped){
+  if(tapped)toast('Getting local weather…');
+  const approx=fetch('/.netlify/functions/geo').then(r=>r.ok?r.json():null).then(g=>{if(g&&g.lat!=null)return wxFor(g.lat,g.lng,g.city,false)}).catch(()=>{});
   try{
-    if(tapped)toast('Getting local weather…');
     const pos=await getPos();
-    if(!pos){WX_ERR=true;if(cur().s==='home')render();if(tapped)toast('Couldn’t get your location. Allow location for Roady to see weather.');return}
-    WX_ERR=false;
-    const [w,g]=await Promise.all([
-      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${pos.lat}&longitude=${pos.lng}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`).then(r=>r.json()),
-      fetch(`https://nominatim.openstreetmap.org/reverse?lat=${pos.lat.toFixed(5)}&lon=${pos.lng.toFixed(5)}&format=jsonv2&zoom=10&addressdetails=1`).then(r=>r.json()).catch(()=>({}))
-    ]);
-    WX={lat:pos.lat,lng:pos.lng,t:Math.round(w.current.temperature_2m),desc:WMO(w.current.weather_code),city:placeName(g)};
-    if(cur().s==='home')render();
-  }catch(e){if(tapped)toast('Weather isn’t available right now.')}
+    if(pos){await wxFor(pos.lat,pos.lng,'',true);return}
+  }catch(e){}
+  await approx;
+  if(!WX){WX_ERR=true;if(cur().s==='home')render();if(tapped)toast('Weather isn’t available right now.')}
+  else if(tapped&&!WX.exact)toast('Showing weather for your area. Allow location for your exact spot.');
 }
 async function boot(){
   render();loadWx(false);

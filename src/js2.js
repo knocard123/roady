@@ -104,7 +104,7 @@ function duoRow(){
   }).join('')+`</div>`;
 }
 let WX=null;
-const WMO=c=>c===0?'Sunny':c<=2?'Partly Cloudy':c===3?'Cloudy':c<=48?'Foggy':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':'Storms';
+const WMO=(c,day=1)=>c===0?(day?'Sunny':'Clear'):c<=2?'Partly Cloudy':c===3?'Cloudy':c<=48?'Foggy':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':'Storms';
 let WX_ERR=false;
 const commuteHot=()=>{const w=S.hot.find(h=>h.id==='w'&&h.addr),h=S.hot.find(h=>h.id==='h'&&h.addr);return (new Date().getHours()<12?w||h:h||w)||S.hot.find(x=>x.addr)||null};
 function wxBanner(){
