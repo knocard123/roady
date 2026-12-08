@@ -2,12 +2,14 @@
 let stack=[{s:'home',p:{}}],tab='home',editMode=false,LAYER='',convo=[],ctx={place:null},TOAST=null,LISTEN=null;
 const cur=()=>stack[stack.length-1];
 const ROOT={home:'home',favs:'favs',search:'chat',trips:'trips',me:'me'};
-function go(s,p={}){LAYER='';stack.push({s,p});render();$('#scroll').scrollTop=0}
-function back(){LAYER='';if(stack.length>1)stack.pop();render()}
-function setTab(t){LAYER='';tab=t;editMode=false;stack=[{s:ROOT[t],p:{}}];render();$('#scroll').scrollTop=0}
-function sheet(html,cls=''){LAYER=`<div class="scrim" data-act="closesheet"></div><div class="sheet ${cls}" role="dialog"><div class="grab"></div>${html}</div>`;paintLayer()}
-function closeSheet(){LAYER='';paintLayer()}
-function paintLayer(){$('#layer').innerHTML=LAYER+(LISTEN||'')+(TOAST||'')}
+let ASK=null,ASKOPEN=false;
+function go(s,p={}){LAYER='';ASKOPEN=false;stack.push({s,p});render();$('#scroll').scrollTop=0}
+function back(){LAYER='';ASKOPEN=false;if(stack.length>1)stack.pop();render()}
+/* home is the only root now; every other "tab" opens on top of it so Back always returns home */
+function setTab(t){LAYER='';ASKOPEN=false;tab='home';editMode=false;stack=t==='home'?[{s:'home',p:{}}]:[{s:'home',p:{}},{s:ROOT[t],p:{}}];render();$('#scroll').scrollTop=0}
+function sheet(html,cls=''){ASKOPEN=false;LAYER=`<div class="scrim" data-act="closesheet"></div><div class="sheet ${cls}" role="dialog"><div class="grab"></div>${html}</div>`;paintLayer()}
+function closeSheet(){LAYER='';ASKOPEN=false;paintLayer()}
+function paintLayer(){$('#layer').innerHTML=(ASKOPEN?askHtml():LAYER)+(LISTEN||'')+(TOAST||'');$('#app').classList.toggle('listening',!!LISTEN)}
 let toastT;function toast(msg){TOAST=`<div class="toast" role="status">${esc(msg)}</div>`;paintLayer();clearTimeout(toastT);toastT=setTimeout(()=>{TOAST=null;paintLayer()},3200)}
 
 const greeting=()=>{const h=new Date().getHours();return h<5?'Hi':h<12?'Good morning':h<17?'Good afternoon':'Good evening'};
@@ -24,10 +26,13 @@ function subHdr(title,right=''){
   return `<header class="hdr compact">${headerArt()}<div class="top">${stack.length>1?`<button class="hbtn" data-act="back" aria-label="Back">${ic('back')}</button>`:`<button class="hbtn" data-act="drawer" aria-label="Menu">${ic('menu')}</button>`}${right}</div><div class="ttl"><div class="h1">${esc(title)}</div></div><div class="fade"></div></header>`;
 }
 function tabbar(){
-  const T=[['home','Home','#22A55B',ic('home')],['favs','Favorites','#14B8A6',ic('heart')],['search','Search','var(--tilenavy)',ic('search')],['trips','Trips','#F28C28',ic('car')]];
-  return T.map(([k,l,c,i])=>`<button class="tab ${tab===k?'on':''}" data-act="tab" data-t="${k}" aria-label="${l}"><span class="sq" style="background:${c}">${i}</span>${l}</button>`).join('')+
-  `<button class="tab ${tab==='me'?'on':''}" data-act="tab" data-t="me" aria-label="Me"><span class="sq av emoji">🧔</span>Me</button>`;
+  return `<button class="bbtn" data-act="markplace"><img src="${UI.mark}" alt="">Mark This Place</button>
+  <button class="bigmic xl" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button>
+  <button class="bbtn" data-act="tab" data-t="trips"><img src="${UI.hist}" alt="">History</button>`;
 }
+/* the little sound-wave under "Ask Roady anything": blue at rest, yellow and moving while you talk */
+const WAVE=[3,5,4,7,5,9,13,18,24,28,24,18,13,9,6,8,5,4,3];
+const waveHtml=(cls='')=>`<span class="wave ${cls}" aria-hidden="true"><b></b><b></b>${WAVE.map((h,i)=>`<i style="--h:${h}px;--i:${i}"></i>`).join('')}<b></b><b></b></span>`;
 
 /* ---- home ---- */
 function voiceCard(ph){
@@ -77,29 +82,97 @@ function recentSec(n){
   return `<div class="shead recent-sec"><h2 class="h2">Recent</h2><button class="link" data-act="tab" data-t="trips">See all ${ic('arrow')}</button></div><div class="rows recent-sec">${body}</div>`;
 }
 function pasteBanner(){return `<button class="navind" data-act="pastesheet">📋 Paste an address from a text</button>`}
+/* Recent Places tiles: visit counts come from your own trip history */
+const RECENT_CATS=[
+  {k:'gas',label:'Gas',q:'gas station',re:/gas|fuel|shell|speedway|marathon|sunoco|\bbp\b|mobil|exxon|citgo/i},
+  {k:'food',label:'Restaurants',q:'restaurants',re:/restaurant|italian|lebanese|grill|diner|kitchen|bistro|cafe|food|shawarma|steak|sushi|taco|burger/i},
+  {k:'pizza',label:'Pizza',q:'pizza',re:/pizza/i},
+  {k:'shop',label:'Shopping',q:'shopping',re:/shop|store|warehouse|costco|target|walmart|mall|market|five below|outlet/i},
+  {k:'park',label:'Parking',q:'parking',re:/parking|garage|parked/i}
+];
+function visitCount(c){
+  const trips=S.recents.filter(r=>{const f=r.id?fav(r.id):null;return c.re.test([r.name,f&&f.cat].join(' '))}).length;
+  const visits=S.favs.filter(f=>c.re.test([f.name,f.cat].join(' '))).reduce((n,f)=>n+(f.visits||[]).length,0);
+  return trips+visits;
+}
+function tile(img,label,sub,attrs){return `<button class="tile" ${attrs}><img src="${img}" alt=""><span class="tl">${esc(label)}</span>${sub?`<span class="ts">${esc(sub)}</span>`:''}</button>`}
+function duoRow(){
+  const art={'🏠':UI.home,'💼':UI.work};
+  return `<div class="duo">`+S.hot.slice(0,2).map(h=>{
+    const inner=`${art[h.emoji]?`<img src="${art[h.emoji]}" alt="">`:`<span class="emoji dem">${esc(h.emoji)}</span>`}<span class="dl">${esc(h.name)}${h.addr?'':'<small>Set address</small>'}</span>`;
+    return h.addr?goLink({name:h.name,addr:h.addr},'duobtn',inner,{}).replace('<a ','<a data-lp="1" '):`<button class="duobtn" data-lp="1" data-act="edithot" data-id="${h.id}">${inner}</button>`;
+  }).join('')+`</div>`;
+}
+let WX=null;
+const WMO=c=>c===0?'Sunny':c<=2?'Partly Cloudy':c===3?'Cloudy':c<=48?'Foggy':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':'Storms';
+let WX_ERR=false;
+const commuteHot=()=>{const w=S.hot.find(h=>h.id==='w'&&h.addr),h=S.hot.find(h=>h.id==='h'&&h.addr);return (new Date().getHours()<12?w||h:h||w)||S.hot.find(x=>x.addr)||null};
+function wxBanner(){
+  const ch=commuteHot();
+  return `<div class="wx"><button class="wxw" data-act="wx" aria-label="Refresh weather"><img class="wxi" src="${UI.sun}" alt=""><span class="wxt"><b>${WX?esc(WX.city):'Local weather'}</b><span>${WX?`${WX.t}° and ${esc(WX.desc)}`:WX_ERR?'Tap to allow location':'Loading…'}</span></span></button><span class="wxdiv"></span><button class="wxr" data-act="traffichome" aria-label="Check traffic"><img class="wxc" src="${UI.cars}" alt=""><span class="wxt"><b>Traffic</b><span class="tchip">${ch?'To '+esc(ch.name):'Check'}</span></span>${ic('chev','wxchev')}</button></div>`;
+}
+const trafficMapUrl=(ll,app)=>app==='waze'?`https://waze.com/ul?ll=${ll}&zoom=12`:app==='apple'?`https://maps.apple.com/?ll=${ll}&z=12`:`https://www.google.com/maps/@?api=1&map_action=map&center=${ll}&zoom=12&layer=traffic`;
+const trafficBtn=(dest,cls='btn secondary grow sm',label='🚦 Check traffic')=>`<button class="${cls}" data-act="traffic" data-dest='${esc(JSON.stringify(dest))}'>${label}</button>`;
+/* live traffic: Google Routes API gives drive time, delay and slow/jammed stretches; Leaflet draws them on an OpenStreetMap map */
+function trafficSheet(dest){
+  const app=sessionNav||S.nav;
+  sheet(`<div class="row" style="align-items:flex-start;margin-bottom:10px"><div class="grow"><h2 class="h2">Traffic to ${esc(dest.name)}</h2><div class="cap" id="tr-sub" style="font-size:14px;margin-top:2px">Checking live traffic…</div></div><button class="iconbtn sm" data-act="closesheet" aria-label="Close">${ic('close')}</button></div>
+  <div id="tmap" class="tmap"><div class="tmsg">${waveHtml('busy')}</div></div>
+  <div class="tlegend"><span><i class="ok"></i>Clear</span><span><i class="slow"></i>Slow</span><span><i class="jam"></i>Jammed</span></div>
+  <div class="pfacts" style="margin-top:10px"><div id="tr-min"><b>—</b><span>Drive time</span></div><div id="tr-mi"><b>—</b><span>Distance</span></div><div id="tr-z"><b>—</b><span>Slow zones</span></div></div>
+  <div style="margin-top:12px">${goLink(dest,'btn primary block gobig',`${glyphInline(app)} Go now in ${NAVS[app].name}`,{app})}</div>
+  <p class="cap" style="margin:8px 4px 0">${S.avoid?'This route avoids highways, matching your setting.':'Fastest route right now, including highways.'}</p>`);
+  const fail=msg=>{const sub=$('#tr-sub'),map=$('#tmap');if(sub)sub.textContent=msg;if(map)map.innerHTML=`<div class="tmsg"><a class="btn secondary" href="${esc(searchUrl(app,dest.addr||dest.name))}" target="_blank" rel="noopener">Open ${esc(dest.name)} in ${NAVS[app].name}</a></div>`};
+  if(!GAPI_KEY){fail('Live traffic needs the Google key, which is added on the live site.');return}
+  computeRoute(dest).then(async r=>{
+    if(!$('#tmap'))return;
+    if(r.error){fail(r.error==='nogps'?'Allow location so Roady can check your route.':r.error==='disabled'?'Turn on the Routes API for your Google key to see live traffic.':r.error==='noroute'?'Couldn’t find a driving route there.':'Traffic isn’t available right now.');return}
+    const lv=trafficLevel(r),delay=Math.max(0,Math.round((r.dur-r.base)/60)),zones=r.zones.filter(z=>z.speed&&z.speed!=='NORMAL').length;
+    $('#tr-sub').innerHTML=`<span class="tlvl ${lv.k}">${lv.label} traffic</span> ${delay?`· about ${delay} min slower than usual`:'· moving normally'}`;
+    const set=(id,v)=>{const el=$('#'+id);if(el)el.querySelector('b').textContent=v};
+    set('tr-min',fmtDur(r.dur));set('tr-mi',(r.meters/1609.34).toFixed(1)+' mi');set('tr-z',String(zones));
+    try{await loadLeaflet()}catch(e){$('#tmap').innerHTML='<div class="tmsg cap">The map couldn’t load. The numbers above are live.</div>';return}
+    const el=$('#tmap');if(!el)return;el.innerHTML='';
+    const m=L.map(el,{zoomControl:false,attributionControl:true});
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+    L.polyline(r.pts,{color:'#fff',weight:10,opacity:.95}).addTo(m);
+    L.polyline(r.pts,{color:'#22C55E',weight:6}).addTo(m);
+    r.zones.forEach(z=>{if(!z.speed||z.speed==='NORMAL')return;const a=z.startPolylinePointIndex||0,b=z.endPolylinePointIndex==null?r.pts.length-1:z.endPolylinePointIndex;L.polyline(r.pts.slice(a,b+1),{color:z.speed==='TRAFFIC_JAM'?'#DC2626':'#F59E0B',weight:7}).addTo(m)});
+    L.circleMarker(r.pts[0],{radius:7,color:'#fff',weight:3,fillColor:'#2563EB',fillOpacity:1}).addTo(m).bindTooltip('You');
+    L.circleMarker(r.pts[r.pts.length-1],{radius:8,color:'#fff',weight:3,fillColor:'#EF4444',fillOpacity:1}).addTo(m).bindTooltip(dest.name);
+    m.fitBounds(L.latLngBounds(r.pts),{padding:[24,24]});setTimeout(()=>m.invalidateSize(),300);
+  });
+}
+const fmtDur=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
 function homeScreen(){
-  const parts=[voiceCard(),`<div class="chiprow">${navInd()}${S.parked?'':`<button class="navind" data-act="park">🅿️ I parked here</button>`}${S.template==='minimal'?'':pasteBanner()}</div>`];
-  const hot=hotRowWithLP(),par=parkedCard()+resumeCard(),pl=placesSec();
-  if(S.template==='appgrid')parts.push(par,pl,hot,recentSec(3));
-  else if(S.template==='minimal')parts.push(par,hot,recentSec(3));
-  else parts.push(hot,par,pl,recentSec(3));
-  return homeHdr()+parts.join('');
+  const recent=RECENT_CATS.map(c=>{const n=visitCount(c);return tile(UI[c.k],c.label,n?`${n} visit${n>1?'s':''}`:'Nearby',`data-act="nearby" data-q="${esc(c.q)}" data-label="${esc(c.label)}"`)}).join('');
+  const mine=[[UI.fav,'Favorites','data-act="tab" data-t="favs"'],[UI.saved,'Saved Places','data-act="customize"'],[UI.routes,'My Routes','data-act="tab" data-t="trips"'],[UI.hotel,'Hotels','data-act="nearby" data-q="hotels" data-label="Hotels"'],[UI.travel,'Travel','data-act="planner"']].map(([i,l,a])=>tile(i,l,'',a)).join('');
+  return `<header class="hero"><img src="${UI.hero}" alt="Roady, your driving co-pilot"><button class="burger" data-act="drawer" aria-label="Menu">${ic('menu')}</button><div class="hfade"></div></header>
+  <div class="hello"><h1>${greeting()}, ${esc(S.name)}</h1><button class="ava" data-act="gome" aria-label="Your settings"><img src="${UI.avatar}" alt=""></button></div>
+  <form class="askbar" data-form="ask"><div class="askl"><div class="askrow">${ic('search','asks')}<span class="vdiv"></span><input id="askq" name="q" autocomplete="off" enterkeyhint="go" placeholder="Ask Roady anything" aria-label="Ask Roady anything"></div>${waveHtml()}</div><button type="button" class="bigmic" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button></form>
+  ${duoRow()}${parkedCard()}${resumeCard()}
+  <section class="panel rp"><div class="phead"><h2>Recent Places</h2><button class="see" data-act="tab" data-t="trips">See All ${ic('chev')}</button></div><div class="tiles">${recent}</div></section>
+  ${wxBanner()}
+  <section class="panel mp"><div class="phead"><h2>My Places</h2><button class="see" data-act="tab" data-t="favs">See All ${ic('chev')}</button></div><div class="tiles">${mine}</div></section>`;
 }
 
-/* ---- drawer (03) ---- */
+/* ---- burger menu (03) ---- */
 function drawerHtml(){
-  const opt=k=>`<button class="navopt ${S.nav===k?'sel':''}" style="min-height:60px;padding:8px 12px;border-radius:18px" data-act="setnav" data-k="${k}">${glyph(k,40)}<div class="grow"><div class="h3">${NAVS[k].name}</div>${S.avoid?`<span class="chip ${NAVS[k].partial?'gray':'warn'}" style="min-height:22px;font-size:11px">${NAVS[k].partial?'Partial':'Avoids highways'}</span>`:''}</div>${S.nav===k?`<span class="chip">Default</span>`:''}</button>`;
-  const tg=(label,on,act,sub)=>`<button class="row between" style="width:100%;min-height:56px;text-align:left" data-act="${act}" role="switch" aria-checked="${on}"><div><div class="h3">${label}</div>${sub?`<div class="cap">${sub}</div>`:''}</div><span class="toggle ${on?'on':''}"></span></button>`;
-  return `<div class="scrim" data-act="closesheet"></div><aside class="drawer" role="dialog" aria-label="Quick settings"><div class="row" style="margin-bottom:18px">${logoImg('dlogo')}<div class="grow"><div class="h2">Roady</div><div class="cap">Quick settings</div></div><button class="iconbtn sm" data-act="closesheet" aria-label="Close">${ic('close')}</button></div>
-  <div class="cap" style="margin:0 0 8px 4px;font-weight:600">PREFERRED NAVIGATION</div><div class="stack">${['waze','google','apple'].map(opt).join('')}</div>
-  <div class="card stack" style="margin-top:16px;padding:8px 16px">${tg('Drive Mode',S.drive,'toggledrive','Big mic, fewer controls')}<div class="divider"></div>${tg('Dark Mode',S.theme==='dark','toggledark','')}</div>
-  <div class="cap" style="margin:18px 0 8px 4px;font-weight:600">TEMPLATE</div><div class="seg">${['classic','appgrid','minimal'].map(t=>`<button class="${S.template===t?'on':''}" data-act="settemplate" data-t="${t}">${TMPL[t]}</button>`).join('')}</div>
-  <button class="btn secondary block" style="margin-top:12px" data-act="tmplsheet">Preview templates</button>
-  <button class="btn primary block" style="margin-top:12px" data-act="gome">Advanced settings</button></aside>`;
+  const it=(img,label,act,sub)=>`<button class="mitem" role="menuitem" data-act="${act}"><img src="${img}" alt=""><span class="grow">${label}${sub?`<small>${sub}</small>`:''}</span>${ic('chev')}</button>`;
+  return `<div class="scrim soft" data-act="closesheet"></div><div class="menu" role="menu" aria-label="Menu"><button class="burger on" data-act="closesheet" aria-label="Close menu">${ic('menu')}</button><div class="mcard">${it(UI.gear,'Settings','gome')}${it(UI.car,'Drive Mode','menudrive',S.drive?'On · tap to turn off':'Bigger buttons for the road')}${it(UI.cal,'Plans','menuplans')}</div></div>`;
 }
 const TMPL={classic:'Classic',appgrid:'App Grid',minimal:'Minimal'};
-function openDrawer(){LAYER=drawerHtml();paintLayer()}
-function refreshDrawer(){if(LAYER.includes('class="drawer"')){LAYER=drawerHtml();paintLayer()}}
+function openDrawer(){ASKOPEN=false;LAYER=drawerHtml();paintLayer()}
+function refreshDrawer(){if(LAYER.includes('class="menu"')){LAYER=drawerHtml();paintLayer()}}
+
+/* ---- Ask Roady pop-up: your question and Roady's answer appear here instead of on a separate screen ---- */
+function askHtml(){
+  const ms=convo.slice(ASK?ASK.start:0);
+  const body=ms.map(m=>m.r==='u'?`<div class="askq">“${esc(m.t)}”</div>`:`${m.busy?`<div class="bubble a thinking">${waveHtml('busy')}<span class="cap">Roady is looking…</span></div>`:`<div class="bubble a">${esc(m.t)}</div>`}${(m.cards||[]).map(cardHtml).join('')}`).join('');
+  return `<div class="scrim" data-act="closeask"></div><div class="askmodal" role="dialog" aria-label="Roady's answer"><div class="row between askhead"><div class="row" style="gap:10px">${logoImg('dlogo')}<div class="h3">Roady</div></div><button class="iconbtn sm" data-act="closeask" aria-label="Close">${ic('close')}</button></div>
+  <div class="askbody">${body}</div>
+  <form class="askfoot" data-form="ask"><input class="input grow" name="q" autocomplete="off" enterkeyhint="go" placeholder="Ask a follow-up" aria-label="Ask a follow-up"><button type="button" class="bigmic sm" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button></form></div>`;
+}
 
 /* ---- template selector (06) ---- */
 function tmplSheet(){
@@ -163,9 +236,12 @@ function favsScreen(){
 }
 function profileScreen(){
   const x=fav(cur().p.id);if(!x){return subHdr('Place')+'<div class="empty">This place was removed.</div>'}
-  const vis=x.visits||[];
+  const vis=x.visits||[];ctx.place=x;
+  if(!x.phone&&GAPI_KEY)setTimeout(()=>enrichFav(x),0);
   return subHdr('Destination')+`<form data-form="saveprofile" data-id="${x.id}"><div class="card stack" style="margin:16px 24px 0">
   <div class="row"><span class="circle lg emoji">${esc(x.emoji)}</span><div class="grow"><div class="h2 ell">${esc(x.name)}</div><div class="s cap">${esc([x.cat,x.area].filter(Boolean).join(' · '))}</div></div></div>
+  <div class="row" style="gap:10px"><a class="btn primary grow sm" id="pf-call" href="${esc(x.phone?telHref(x.phone):hoursUrl(x))}"${x.phone?'':' target="_blank" rel="noopener"'}>${ic('phone')} Call</a>${trafficBtn(destOf(x),'btn secondary grow sm','🚦 Traffic')}<button type="button" class="btn secondary grow sm" data-act="resultid" data-id="${x.id}">Live info</button></div>
+  ${x.phone?`<div class="cap" id="pf-phone">📞 ${esc(x.phone)}</div>`:`<div class="cap" id="pf-phone">${GAPI_KEY?'Looking up phone number…':''}</div>`}
   ${x.sample?`<span class="badge-demo" style="align-self:flex-start">Sample place, edit or delete</span>`:''}
   ${placeFields(x)}
   <div class="field"><label class="lbl" for="pf-al">Also known as (comma separated)</label><input class="input" id="pf-al" name="aliases" value="${esc((x.aliases||[]).join(', '))}"></div>
@@ -191,17 +267,14 @@ function cardHtml(c){
   if(c.k==='brief')return `<button class="btn primary block" data-act="brief" data-name="${esc(c.name)}" data-id="${c.id||''}">${ic('route')} Open the trip briefing</button>`;
   if(c.k==='paste')return `<button class="btn primary block" data-act="pastesheet">📋 Review pasted address</button>`;
   if(c.k==='placelist'){
-    const items=c.places.map(p=>{
-      const name=(p.displayName&&p.displayName.text)||'Unknown';
-      const addr=(p.formattedAddress||'').split(',').slice(0,2).join(',');
-      const rating=p.rating?` · ★ ${p.rating.toFixed(1)}`:'';
-      const openNow=p.regularOpeningHours&&p.regularOpeningHours.openNow;
-      const badge=openNow===true?`<span class="chip" style="flex-shrink:0;background:rgba(5,150,105,.15);color:#059669">Open</span>`:openNow===false?`<span class="chip gray" style="flex-shrink:0">Closed</span>`:'';
-      const dest={name,addr:p.formattedAddress||'',area:'',lat:p.location&&p.location.latitude,lng:p.location&&p.location.longitude};
-      const pdata=JSON.stringify({name,cat:'',area:addr,addr:p.formattedAddress||'',emoji:'📍',placeId:p.id,lat:p.location&&p.location.latitude,lng:p.location&&p.location.longitude,rating:p.rating||0,phone:p.nationalPhoneNumber||''});
-      return `<button class="lrow" data-act="showplace" data-place='${esc(pdata)}'><span class="circle emoji">📍</span><div class="grow"><div class="t">${esc(name)}</div><div class="s ell">${esc(addr)}${rating}</div></div>${badge}<span class="pill go">${c.navVerb?'Go':'View'}</span></button>`;
-    });
-    return `<div class="card flush">${items.join('')}</div>`;
+    const app=sessionNav||S.nav;
+    return `<div class="pcards">`+c.places.map((raw,i)=>{
+      const p=placeData(raw,c.from),pj=esc(JSON.stringify(p));
+      const meta=[p.mi!=null?`${p.mi} mi away`:'',p.rating?`★ ${p.rating.toFixed(1)}${p.count?` (${p.count.toLocaleString()})`:''}`:''].filter(Boolean).join(' · ');
+      const st=p.open===true?'<span class="pst ok">Open now</span>':p.open===false?'<span class="pst no">Closed now</span>':'';
+      return `<div class="pcard"><button class="pmain" data-act="showplace" data-place='${pj}'>${p.thumb?`<img class="pimg" src="${esc(p.thumb)}" alt="" loading="lazy">`:`<span class="pimg none emoji">📍</span>`}<span class="pinfo">${i===0&&p.mi!=null?'<span class="pbadge">Closest</span>':''}<span class="pname">${esc(p.name)}</span>${meta?`<span class="pmeta">${esc(meta)}</span>`:''}<span class="paddr">${esc(p.area)}</span>${st}</span></button>
+      <div class="pacts"><button class="btn secondary sm grow" data-act="showplace" data-place='${pj}'>Details</button>${trafficBtn(destOf(p),'btn secondary sm grow','🚦 Traffic')}${goLink(destOf(p),'btn primary sm grow',`${glyphInline(app)} Go`,{app})}</div></div>`;
+    }).join('')+`</div>`;
   }
   return'';
 }
@@ -245,35 +318,50 @@ function pasteSheet(text){
 }
 let PASTE={text:'',addrs:[],sel:0};
 
-/* ---- result card (12) ---- */
+/* ---- result card (12): live details from Google Places when available ---- */
+function placeData(p,from){
+  const loc=p.location||{};
+  return {name:(p.displayName&&p.displayName.text)||'Place',cat:(p.primaryTypeDisplayName&&p.primaryTypeDisplayName.text)||'',
+    area:p.shortFormattedAddress||(p.formattedAddress||'').split(',').slice(0,2).join(','),addr:p.formattedAddress||'',emoji:'📍',placeId:p.id,
+    lat:loc.latitude,lng:loc.longitude,rating:p.rating||0,count:p.userRatingCount||0,phone:p.nationalPhoneNumber||'',
+    open:p.regularOpeningHours?p.regularOpeningHours.openNow:null,photo:photoUrl(p,720),thumb:photoUrl(p,240),
+    mi:from&&loc.latitude!=null?Math.round(miles(from,{lat:loc.latitude,lng:loc.longitude})*10)/10:null};
+}
+const telHref=ph=>'tel:'+String(ph).replace(/[^\d+]/g,'');
 function resultSheet(p){
   ctx.place=p;
   const isFav=!!p.id&&!!fav(p.id);
-  const rest=/restaurant|pizza|cafe|coffee|food|grill|bar|kitchen|ice cream/i.test(p.cat||’’)||/🍝|🍕|🥙|☕|🍦|🍽/.test(p.emoji||’’);
-  const hasLive=!!p.placeId;
-  const callHref=p.phone?`tel:${p.phone}`:hoursUrl(p);
-  sheet(`<div class="row" style="align-items:flex-start;margin-bottom:12px"><span class="circle lg emoji">${esc(p.emoji||’📍’)}</span><div class="grow"><h2 class="h2">${esc(p.name)}</h2><div class="cap" style="margin-top:2px">${esc([p.cat,p.area||p.addr].filter(Boolean).join(‘ · ‘))}</div></div><button class="iconbtn sm" data-act="closesheet" aria-label="Close">${ic(‘close’)}</button></div>
-  <div class="row" style="flex-wrap:wrap;gap:8px" id="plinfo"><span class="chip gray" id="ph-hrs">${hasLive?’Loading hours…’:’Hours not verified’}</span><span class="chip ${p.rating?’’:’gray’}" id="ph-rat">${p.rating?`★ ${p.rating.toFixed(1)}`:(hasLive?’Loading rating…’:’★ Rating not loaded’)}</span>${p.sample?`<span class="chip warn">Sample place</span>`:’’}</div>
-  <div class="stats" style="margin-top:12px"><div><div class="stat">—</div><div class="cap">Drive time</div></div><div><div class="stat">—</div><div class="cap">Distance</div></div><div><div class="stat">—</div><div class="cap">Traffic</div></div></div>
-  <p class="cap" style="margin:6px 4px 0">Live drive time and traffic need your GPS. They show here once connected.</p>
-  <div class="ans" id="aians" style="margin-top:12px"><span class="cap">Asking Claude…</span></div>
-  <div class="row" style="margin-top:14px">${goLink(destOf(p),’btn primary grow’,’Directions’,{id:p.id,lat:p.lat,lng:p.lng})}<a class="btn secondary grow" id="ph-call" href="${esc(callHref)}" target="_blank" rel="noopener">${ic(‘phone’)} Call</a></div>
-  <div class="row" style="margin-top:10px"><button class="btn secondary grow" data-act="book" data-id="${p.id||’’}" data-name="${esc(p.name)}">${ic(‘mark’)} Book</button>${rest?`<button class="btn secondary grow" data-act="order" data-id="${p.id||’’}" data-name="${esc(p.name)}">🥡 Order</button>`:’’}<button class="btn secondary grow" data-act="${isFav?’profile’:’savepl’}" data-id="${p.id||’’}">${isFav?’Saved ✓’:’Save’}</button></div>
-  <div class="row" style="margin-top:10px"><button class="btn secondary grow sm" data-act="chooser" data-dest=’${esc(JSON.stringify(destOf(p)))}’ data-id="${p.id||’’}">Choose nav app</button><button class="btn secondary grow sm" data-act="brief" data-name="${esc(p.name)}" data-id="${p.id||’’}">Trip briefing</button></div>`);
-  if(hasLive&&typeof fetchPlaceDetails===’function’){
-    const sig=p.name;
-    fetchPlaceDetails(p.placeId).then(d=>{
-      if(!d||d.error||ctx.place.name!==sig)return;
-      const hrsEl=$(‘#ph-hrs’),ratEl=$(‘#ph-rat’),callEl=$(‘#ph-call’);
-      if(hrsEl){const open=d.regularOpeningHours&&d.regularOpeningHours.openNow;hrsEl.textContent=open===true?’Open now’:open===false?’Closed now’:’Hours unknown’;hrsEl.className=`chip${open===true?’ ‘:’gray’}`}
-      if(ratEl&&d.rating){ratEl.textContent=`★ ${d.rating.toFixed(1)}${d.userRatingCount?` (${d.userRatingCount.toLocaleString()})`:’’}`; ratEl.className=’chip’}
-      if(callEl&&d.nationalPhoneNumber){callEl.href=`tel:${d.nationalPhoneNumber}`;p.phone=d.nationalPhoneNumber}
+  const rest=/restaurant|pizza|cafe|coffee|food|grill|bar|kitchen|ice cream|bakery|diner/i.test(p.cat||'')||/🍝|🍕|🥙|☕|🍦|🍽/.test(p.emoji||'');
+  const app=sessionNav||S.nav,canLive=!!GAPI_KEY;
+  const fact=(id,big,small)=>`<div id="${id}"><b>${big}</b><span>${small}</span></div>`;
+  sheet(`<div id="ph-hero">${p.photo?`<div class="phero"><img src="${esc(p.photo)}" alt=""></div>`:''}</div>
+  <div class="row" style="align-items:flex-start;margin:12px 0 12px"><div class="grow"><h2 class="h2">${esc(p.name)}</h2><div class="cap" id="ph-sub" style="margin-top:2px;font-size:14px">${esc([p.cat,p.area||p.addr].filter(Boolean).join(' · '))}</div></div><button class="iconbtn sm" data-act="closesheet" aria-label="Close">${ic('close')}</button></div>
+  <div class="pfacts">${fact('ph-dist',p.mi!=null?`${p.mi} mi`:'—','Away')}${fact('ph-rat',p.rating?'★ '+p.rating.toFixed(1):'—',p.count?p.count.toLocaleString()+' reviews':'Rating')}${fact('ph-open',p.open===true?'Open':p.open===false?'Closed':(canLive?'…':'—'),'Right now')}</div>
+  <div id="ph-hours"></div>
+  ${p.note?`<div class="ans" style="margin-top:12px">“${esc(p.note)}”<div class="cap" style="margin-top:4px">Your note</div></div>`:''}
+  ${SAMPLE?'<div class="ans" id="aians" style="margin-top:12px"><span class="cap">Asking Claude…</span></div>':''}
+  <div style="margin-top:14px">${goLink(destOf(p),'btn primary block gobig',`${glyphInline(app)} Go now in ${NAVS[app].name}`,{id:p.id})}</div>
+  <div class="row" style="margin-top:10px"><a class="btn secondary grow" id="ph-call" href="${esc(p.phone?telHref(p.phone):hoursUrl(p))}"${p.phone?'':' target="_blank" rel="noopener"'}>${ic('phone')} Call</a><a class="btn secondary grow" id="ph-web" href="#" target="_blank" rel="noopener" style="display:none">🌐 Website</a><button class="btn secondary grow" data-act="${isFav?'profile':'savepl'}" data-id="${p.id||''}">${isFav?'Saved ✓':'♡ Save'}</button></div>
+  <div class="row" style="margin-top:10px">${rest?`<button class="btn secondary grow sm" data-act="book" data-id="${p.id||''}" data-name="${esc(p.name)}">${ic('mark')} Book</button><button class="btn secondary grow sm" data-act="order" data-id="${p.id||''}" data-name="${esc(p.name)}">🥡 Order</button>`:''}${trafficBtn(destOf(p))}<button class="btn secondary grow sm" data-act="chooser" data-dest='${esc(JSON.stringify(destOf(p)))}' data-id="${p.id||''}">Other nav app</button></div>`);
+  if(canLive){
+    (p.placeId?fetchPlaceDetails(p.placeId):lookupPlace(p)).then(d=>{
+      if(!d||d.error||ctx.place!==p)return;
+      p.placeId=d.id;
+      const oh=d.regularOpeningHours,open=oh?oh.openNow:null,set=(id,big,small)=>{const el=$('#'+id);if(el)el.innerHTML=`<b>${esc(big)}</b><span>${esc(small)}</span>`};
+      set('ph-open',open===true?'Open':open===false?'Closed':'—','Right now');
+      if(d.rating)set('ph-rat','★ '+d.rating.toFixed(1),d.userRatingCount?d.userRatingCount.toLocaleString()+' reviews':'Rating');
+      if(d.location&&p.mi==null){p.lat=d.location.latitude;p.lng=d.location.longitude;getPos().then(pos=>{if(pos&&ctx.place===p)set('ph-dist',(Math.round(miles(pos,{lat:p.lat,lng:p.lng})*10)/10)+' mi','Away')})}
+      if(oh&&oh.weekdayDescriptions){const h=$('#ph-hours');if(h)h.innerHTML=`<details class="phours"><summary>Hours</summary>${oh.weekdayDescriptions.map(x=>`<div>${esc(x)}</div>`).join('')}</details>`}
+      if(d.nationalPhoneNumber){p.phone=d.nationalPhoneNumber;if(p.id&&fav(p.id))save();const c=$('#ph-call');if(c){c.href=telHref(d.nationalPhoneNumber);c.removeAttribute('target')}}
+      if(d.websiteUri){const w=$('#ph-web');if(w){w.href=d.websiteUri;w.style.display=''}}
+      if(!p.photo&&d.photos&&d.photos[0]){p.photo=photoUrl(d,720);const hh=$('#ph-hero');if(hh)hh.innerHTML=`<div class="phero"><img src="${esc(p.photo)}" alt=""></div>`}
+      if(d.formattedAddress&&!p.addr){p.addr=d.formattedAddress;const sb=$('#ph-sub');if(sb)sb.textContent=[p.cat||(d.primaryTypeDisplayName&&d.primaryTypeDisplayName.text),d.formattedAddress].filter(Boolean).join(' · ')}
     });
   }
   if(SAMPLE){
     const sig=p.name;
-    SAMPLE.json(`In one or two short sentences, tell a driver what ${p.name}${p.area?’ (‘+p.area+’)’:’’} is known for, using only general knowledge. Never state hours, prices, ratings or phone numbers. Reply as JSON: {"answer":"..."}`,{modelTier:’quick’,cache:true}).then(r=>{const el=$(‘#aians’);if(el&&ctx.place&&ctx.place.name===sig)el.innerHTML=`${esc(r.answer||’’)}<div class="cap" style="margin-top:4px">Claude’s general knowledge, not live data.</div>`}).catch(()=>{const el=$(‘#aians’);if(el)el.innerHTML=’<span class="cap">Claude’s summary isn’t available right now.</span>’});
-  }else setTimeout(()=>{const el=$(‘#aians’);if(el)el.innerHTML=’<span class="cap">Claude summaries appear when this page runs inside Claude.</span>’},0);
+    SAMPLE.json(`In one or two short sentences, tell a driver what ${p.name}${p.area?' ('+p.area+')':''} is known for, using only general knowledge. Never state hours, prices, ratings or phone numbers. Reply as JSON: {"answer":"..."}`,{modelTier:'quick',cache:true}).then(r=>{const el=$('#aians');if(el&&ctx.place&&ctx.place.name===sig)el.innerHTML=`${esc(r.answer||'')}<div class="cap" style="margin-top:4px">Claude’s general knowledge, not live data.</div>`}).catch(()=>{const el=$('#aians');if(el)el.remove()});
+  }
 }
 
 /* ---- navigation chooser (13) + handoff (14) ---- */
@@ -328,7 +416,7 @@ let BRIEF='';
 /* ---- trips (19) + planner (20) ---- */
 function tripsScreen(){
   const r=S.resume,rs=S.recents;
-  return subHdr('Trips')+`<div class="pad stack" style="margin-top:16px">
+  return subHdr('History')+`<div class="pad stack" style="margin-top:16px">
   ${r?`<div class="gcard stack"><div class="h3">Current</div><div class="sub">Heading to ${esc(r.stop)}, then back to ${esc(r.name)}</div>${goLink({name:r.name,addr:r.addr,area:r.area},'btn secondary block','Resume to '+esc(r.name),{id:r.id})}</div>`:`<div class="gcard"><div class="h3">Current</div><div class="sub">No trip in progress. Start one from Home or ask Roady.</div></div>`}
   </div>
   <div class="shead"><h2 class="h2">Planned</h2><button class="link" data-act="planner">New trip ${ic('plus')}</button></div>
@@ -474,10 +562,10 @@ function render(){
   const app=$('#app'),c=cur();
   document.documentElement.setAttribute('data-theme',S.theme);
   app.className='t-'+S.template+(S.drive?' drive':'');
-  const isRoot=stack.length===1&&ROOT[tab]===c.s;
+  const showBar=S.onboarded&&!['calllive','callconfirm','callresult'].includes(c.s);
   $('#scroll').innerHTML=(SCREENS[c.s]||homeScreen)();
   $('#tabs').innerHTML=tabbar();
-  $('#tabs').style.display=isRoot||['customize'].includes(c.s)?'flex':'none';
+  $('#tabs').style.display=showBar?'flex':'none';
   if(!S.onboarded)$('#scroll').insertAdjacentHTML('beforeend',onboardScreen());
   paintLayer();
   if(c.s==='chat'){const m=$('#msgs');const sc=$('#scroll');sc.scrollTop=sc.scrollHeight}

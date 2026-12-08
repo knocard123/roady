@@ -26,39 +26,22 @@ jobs:
         env:
           GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
 
-      - name: Zip deploy files
-        run: |
-          zip -r deploy.zip \
-            index.html \
-            manifest.webmanifest \
-            sw.js \
-            favicon.ico \
-            favicon.png \
-            apple-touch-icon.png \
-            icon.svg \
-            icon-32.png \
-            icon-180.png \
-            icon-192.png \
-            icon-512.png \
-            icon-1024.png
+      - name: Install function dependencies
+        run: npm install --no-audit --no-fund
 
-      - name: Deploy to Netlify via API
+      - name: Collect site files
         run: |
-          RESPONSE=$(curl -s -w "\n%{http_code}" \
-            -X POST \
-            -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
-            -H "Content-Type: application/zip" \
-            --data-binary @deploy.zip \
-            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID/deploys")
-          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-          BODY=$(echo "$RESPONSE" | head -1)
-          echo "HTTP Status: $HTTP_CODE"
-          echo "Response: $BODY"
-          if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "201" ]; then
-            echo "Deploy failed with status $HTTP_CODE"
-            exit 1
-          fi
-          echo "Deploy successful!"
+          mkdir -p dist
+          cp index.html manifest.webmanifest sw.js favicon.ico favicon.png \
+            apple-touch-icon.png icon.svg icon-32.png icon-180.png \
+            icon-192.png icon-512.png icon-1024.png dist/
+
+      - name: Deploy site and functions to Netlify
+        run: |
+          npx --yes netlify-cli@27.23.1 deploy --prod --no-build \
+            --dir=dist --functions=netlify/functions \
+            --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN" \
+            --message="commit ${GITHUB_SHA::7}"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: 63252182-d340-483d-92b1-10ce22bf3d99

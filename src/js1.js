@@ -81,10 +81,13 @@ const glyph=(k,sz)=>`<span class="glyph" ${sz?`style="width:${sz}px;height:${sz}
 
 /* ---- the Roady mark: same SVG as the favicon ---- */
 const LOGO=`<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" aria-label="Roady"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#4DA3FF"/></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#lg)"/><path d="M214 810C440 810 380 585 540 520S650 440 690 410" fill="none" stroke="#fff" stroke-width="120" stroke-linecap="round"/><path d="M214 810C440 810 380 585 540 520S650 440 690 410" fill="none" stroke="#3B82F6" stroke-width="16" stroke-dasharray="46 42"/><path d="M702 440C702 440 600 340 600 262A102 102 0 0 1 804 262C804 340 702 440 702 440Z" fill="#EF4444"/><circle cx="702" cy="262" r="38" fill="#fff"/></svg>`;
-const logoImg=cls=>`<span class="${cls}" style="display:block">${LOGO}</span>`;
+const logoImg=cls=>`<img class="${cls} appicon" src="${UI.appicon}" alt="Roady">`;
 
 /* ---- artwork cut from the approved Screen 01 (header scene + 3D Home/Work/Kids icons) ---- */
 const HDR='%%HDR%%',IMG3D={'🏠':'%%home%%','💼':'%%work%%','🎒':'%%kids%%'};
+const UI={};
+UI.hero='%%ui:hero%%';UI.appicon='%%ui:appicon%%';UI.avatar='%%ui:avatar%%';UI.home='%%ui:home%%';UI.work='%%ui:work%%';UI.gas='%%ui:gas%%';UI.food='%%ui:food%%';UI.pizza='%%ui:pizza%%';UI.shop='%%ui:shop%%';UI.park='%%ui:park%%';UI.sun='%%ui:sun%%';UI.cars='%%ui:cars%%';UI.fav='%%ui:fav%%';UI.saved='%%ui:saved%%';UI.routes='%%ui:routes%%';UI.hotel='%%ui:hotel%%';UI.travel='%%ui:travel%%';UI.mark='%%ui:mark%%';UI.hist='%%ui:hist%%';UI.gear='%%ui:gear%%';UI.car='%%ui:car%%';UI.cal='%%ui:cal%%';
+const miles=(a,b)=>{const r=x=>x*Math.PI/180,R=3958.8,dl=r(b.lat-a.lat),dn=r(b.lng-a.lng),h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const headerArt=()=>`<div class="sky"></div><img class="photo" alt="" src="${HDR}">`;
 const emo=(e,cls='em')=>IMG3D[e]?`<img class="${cls} em3d" alt="" src="${IMG3D[e]}">`:`<span class="${cls} emoji">${esc(e)}</span>`;
 /* ---- (older drawn city, unused) isometric city header (generated, daylight palette) ---- */

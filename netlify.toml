@@ -1,6 +1,10 @@
 [build]
-  publish = "."
+  publish = "dist"
   command = "python3 build.py"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
 
 [[headers]]
   for = "/*"
