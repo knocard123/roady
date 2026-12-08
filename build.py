@@ -1,5 +1,5 @@
 import base64,urllib.parse,os
-d='/home/claude/roady/'
+d=os.path.dirname(os.path.abspath(__file__))+'/'
 svg=open(d+'icon.svg').read().replace('\n','')
 uri='data:image/svg+xml,'+urllib.parse.quote(svg,safe="/:=' ()")
 head=open(d+'src/head.html').read().replace('%%ICON_URI%%',uri.replace("'","%27"))
