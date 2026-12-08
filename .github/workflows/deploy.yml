@@ -1,8 +1,9 @@
 name: Deploy to Netlify
 
+# Old free-account deploy (roadyai.netlify.app). Roady now publishes from Netlify's own
+# Git builds on the paid team (roadymaps), so this only runs when started by hand.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   deploy:
