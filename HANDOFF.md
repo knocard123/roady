@@ -26,7 +26,7 @@ netlify login
 # Deploy the single-file app
 netlify deploy --dir=. --site=63252182-d340-483d-92b1-10ce22bf3d99 --prod
 ```
-Target URL: **https://roadyai.netlify.app**  
+Target URL: **https://roady.getaiautomated.com** (also https://roadyai.netlify.app)  
 Site ID: `63252182-d340-483d-92b1-10ce22bf3d99`
 
 Site is live and auto-deploys on every push to main via GitHub Actions.
