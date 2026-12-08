@@ -19,11 +19,39 @@ jobs:
       - name: Build index.html
         run: python3 build.py
 
-      - name: Install Netlify CLI
-        run: npm install -g netlify-cli
+      - name: Zip deploy files
+        run: |
+          zip -r deploy.zip \
+            index.html \
+            manifest.webmanifest \
+            sw.js \
+            favicon.ico \
+            favicon.png \
+            apple-touch-icon.png \
+            icon.svg \
+            icon-32.png \
+            icon-180.png \
+            icon-192.png \
+            icon-512.png \
+            icon-1024.png
 
-      - name: Deploy to Netlify
-        run: netlify deploy --dir=. --prod
+      - name: Deploy to Netlify via API
+        run: |
+          RESPONSE=$(curl -s -w "\n%{http_code}" \
+            -X POST \
+            -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+            -H "Content-Type: application/zip" \
+            --data-binary @deploy.zip \
+            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID/deploys")
+          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
+          BODY=$(echo "$RESPONSE" | head -1)
+          echo "HTTP Status: $HTTP_CODE"
+          echo "Response: $BODY"
+          if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "201" ]; then
+            echo "Deploy failed with status $HTTP_CODE"
+            exit 1
+          fi
+          echo "Deploy successful!"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: 63252182-d340-483d-92b1-10ce22bf3d99
