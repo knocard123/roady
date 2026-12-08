@@ -274,6 +274,9 @@ label.lbl{display:block;font-size:13px;font-weight:600;color:var(--body);margin:
 
 .bigmic{position:relative;width:76px;height:76px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;background:radial-gradient(circle at 35% 30%,var(--mic1),var(--mic2));box-shadow:0 0 0 7px rgba(59,130,246,.14),0 0 0 14px rgba(59,130,246,.07),0 10px 22px rgba(29,91,224,.45)}
 .bigmic .ic{width:36px;height:36px;stroke-width:2.2}
+.askbar .bigmic{width:46px;height:46px;box-shadow:0 0 0 4px rgba(59,130,246,.14),0 6px 14px rgba(29,91,224,.4)}
+.askbar .bigmic .ic{width:22px;height:22px}
+.askbar{padding-right:14px}
 .bigmic.xl{width:92px;height:92px;margin-top:-46px}
 .bigmic.xl .ic{width:42px;height:42px}
 .bigmic.sm{width:52px;height:52px;box-shadow:0 0 0 5px rgba(59,130,246,.14),0 6px 14px rgba(29,91,224,.4)}
@@ -393,6 +396,6 @@ label.lbl{display:block;font-size:13px;font-weight:600;color:var(--body);margin:
 /* Drive Mode: the "zoom" — fewer sections, bigger targets */
 .drive .rp,.drive .mp,.drive .wx{display:none}
 .drive .askbar{padding:16px 12px 16px 18px}.drive #askq{font-size:20px}
-.drive .bigmic{width:96px;height:96px}.drive .bigmic .ic{width:46px;height:46px}
+.drive .askbar .bigmic{width:56px;height:56px}.drive .askbar .bigmic .ic{width:26px;height:26px}
 .drive .duo{grid-template-columns:1fr;gap:14px}.drive .duobtn{min-height:110px}.drive .duobtn img{height:70px}.drive .duobtn .dl{font-size:30px;line-height:34px}
 .drive .bigmic.xl{width:104px;height:104px;margin-top:-52px}.drive .bbtn{font-size:16px}.drive .bbtn img{height:42px}
