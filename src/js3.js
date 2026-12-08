@@ -242,14 +242,14 @@ async function runAI(o,text){
     if(k==='drive'||k==='avoid')return runIntent({type:'setting',k,v:!/off|false|no|disable/.test(v)},text);
     break}
   case'check_traffic':{
-    let d=null;
-    if(o.slot){const h=S.hot.find(x=>x.id===o.slot&&x.addr);if(h)d={name:h.name,addr:h.addr}}
-    else if(o.place_id&&fav(o.place_id))d=destOf(fav(o.place_id));
-    else if(o.result_index&&LAST_PLACES[o.result_index-1])d=destOf(LAST_PLACES[o.result_index-1]);
-    else if(o.address)d={name:o.address,addr:o.address};
-    else if(o.query)d={name:o.query,addr:o.query};
-    else if(ctx.place)d=destOf(ctx.place);
-    else{const h=commuteHot();if(h)d={name:h.name,addr:h.addr}}
+    const hs=S.hot.find(x=>x.id===o.slot&&x.addr),hc=commuteHot(),pr=o.result_index&&LAST_PLACES[o.result_index-1];
+    const d=hs?{name:hs.name,addr:hs.addr}
+      :o.place_id&&fav(o.place_id)?destOf(fav(o.place_id))
+      :pr?destOf(pr)
+      :o.address?{name:o.address,addr:o.address}
+      :o.query?{name:o.query,addr:o.query}
+      :ctx.place?destOf(ctx.place)
+      :hc?{name:hc.name,addr:hc.addr}:null;
     if(!d){addMsg('a','Where to? Say “traffic to work” or name a place.');return}
     addMsg('a',reply||`Checking traffic to ${d.name}.`);say(reply||`Checking traffic to ${d.name}.`);trafficSheet(d);return}
   case'park':return runIntent({type:'park'},text);

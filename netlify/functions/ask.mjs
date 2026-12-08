@@ -33,7 +33,7 @@ const SCHEMA = {
     reply: { type: "string" },
     query: { type: "string" },
     place_id: { type: "string" },
-    slot: { type: "string" },
+    slot: { type: "string", description: "A hot button id from the context (like h, w, k), or empty." },
     address: { type: "string" },
     result_index: { type: "integer" },
     navigate: { type: "boolean" },
