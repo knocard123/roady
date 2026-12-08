@@ -35,13 +35,14 @@ function seed(){
       {id:uid(),name:'Coffee',emoji:'☕',items:[id('Tim')]}
     ],
     shortcuts:[id("Handel")],
-    recents:[],parked:null,resume:null,planned:[],
+    recents:[],searches:[],parked:null,resume:null,planned:[],
     budget:12,spent:0,memory:true
   };
 }
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
 if(!S||S.v!==1)S=seed();
+if(!Array.isArray(S.searches))S.searches=[];
 let persistOK=true;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){persistOK=false}}
 const fav=id=>S.favs.find(x=>x.id===id);

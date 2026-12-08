@@ -414,15 +414,22 @@ function briefScreen(){
 let BRIEF='';
 
 /* ---- trips (19) + planner (20) ---- */
+const whenStr=iso=>{try{const d=new Date(iso);return d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+' · '+fmtTime(iso)}catch(e){return''}};
+/* a list row you can swipe left to reveal Delete */
+const swipeRow=(inner,delAct,delAttr)=>`<div class="swipe"><button class="swdel" data-act="${delAct}" ${delAttr} aria-label="Delete">Delete</button><div class="swc">${inner}</div></div>`;
 function tripsScreen(){
-  const r=S.resume,rs=S.recents;
-  return subHdr('History')+`<div class="pad stack" style="margin-top:16px">
-  ${r?`<div class="gcard stack"><div class="h3">Current</div><div class="sub">Heading to ${esc(r.stop)}, then back to ${esc(r.name)}</div>${goLink({name:r.name,addr:r.addr,area:r.area},'btn secondary block','Resume to '+esc(r.name),{id:r.id})}</div>`:`<div class="gcard"><div class="h3">Current</div><div class="sub">No trip in progress. Start one from Home or ask Roady.</div></div>`}
-  </div>
+  const r=S.resume,rs=S.recents,ss=S.searches;
+  const searches=ss.length?ss.slice(0,40).map(x=>swipeRow(`<button class="lrow" data-act="try" data-q="${esc(x.q)}"><span class="circle">${ic('search')}</span><div class="grow"><div class="t ell">${esc(x.q)}</div><div class="s ell">${esc(whenStr(x.t))}${x.city?' · '+esc(x.city):''}</div></div>${ic('chev')}</button>`,'delsearch',`data-id="${x.id}"`)).join(''):'<div class="empty">What you ask Roady shows up here with the date, time and where you were.</div>';
+  const trips=rs.length?rs.map((x,i)=>swipeRow(`<div class="lrow"><span class="circle emoji">${esc(x.emoji||'📍')}</span><div class="grow"><div class="t ell">${esc(x.name)}</div><div class="s ell">${esc(whenStr(x.t))} · ${esc(NAVS[x.app||'google'].name)}</div></div>${goLink({name:x.name,addr:x.addr,area:x.area},'pill go','Again',{id:x.id})}</div>`,'deltrip',`data-i="${i}"`)).join(''):'<div class="empty">Trips you start show up here.</div>';
+  return subHdr('History')+`
+  ${r?`<div class="pad" style="margin-top:16px"><div class="gcard stack"><div class="h3">Current</div><div class="sub">Heading to ${esc(r.stop)}, then back to ${esc(r.name)}</div>${goLink({name:r.name,addr:r.addr,area:r.area},'btn secondary block','Resume to '+esc(r.name),{id:r.id})}</div></div>`:''}
+  <div class="shead"><h2 class="h2">Recent searches</h2>${ss.length?'<button class="link" data-act="clearsearches">Clear all</button>':''}</div>
+  ${ss.length?'<p class="cap pad" style="margin:-4px 0 8px">Tap to search again. Swipe left to delete.</p>':''}
+  <div class="rows">${searches}</div>
+  <div class="shead"><h2 class="h2">Trips</h2>${rs.length?'<button class="link" data-act="clearrecents">Clear all</button>':''}</div>
+  <div class="rows">${trips}</div>
   <div class="shead"><h2 class="h2">Planned</h2><button class="link" data-act="planner">New trip ${ic('plus')}</button></div>
-  <div class="rows">${S.planned.length?S.planned.map(t=>`<div class="lrow"><span class="circle emoji">🗓️</span><div class="grow"><div class="t ell">${esc(t.name)}</div><div class="s">${t.stops.length} stops</div></div><button class="pill go" data-act="planner" data-id="${t.id}">Open</button><button class="iconbtn sm" data-act="delplan" data-id="${t.id}" aria-label="Delete trip">${ic('trash')}</button></div>`).join(''):'<div class="empty">No planned trips. Tap New trip to chain stops.</div>'}</div>
-  <div class="shead"><h2 class="h2">Previous</h2></div>
-  <div class="rows">${rs.length?rs.map(x=>`<div class="lrow"><span class="circle emoji">${esc(x.emoji||'📍')}</span><div class="grow"><div class="t ell">${esc(x.name)}</div><div class="s">${esc(new Date(x.t).toLocaleDateString('en-US',{month:'short',day:'numeric'}))} · ${esc(fmtTime(x.t))} · ${esc(NAVS[x.app||'google'].name)}</div></div>${goLink({name:x.name,addr:x.addr,area:x.area},'pill go','Again',{id:x.id})}</div>`).join(''):'<div class="empty">Trips you start show up here.</div>'}</div>`;
+  <div class="rows">${S.planned.length?S.planned.map(t=>`<div class="lrow"><span class="circle emoji">🗓️</span><div class="grow"><div class="t ell">${esc(t.name)}</div><div class="s">${t.stops.length} stops</div></div><button class="pill go" data-act="planner" data-id="${t.id}">Open</button><button class="iconbtn sm" data-act="delplan" data-id="${t.id}" aria-label="Delete trip">${ic('trash')}</button></div>`).join(''):'<div class="empty">No planned trips. Tap New trip to chain stops.</div>'}</div>`;
 }
 let PLAN=null;
 function plannerScreen(){

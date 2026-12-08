@@ -370,6 +370,14 @@ label.lbl{display:block;font-size:13px;font-weight:600;color:var(--body);margin:
 .askfoot{display:flex;align-items:center;gap:10px;padding:10px 12px 14px;border-top:1px solid var(--line);background:var(--surface)}
 .askfoot .input{min-height:48px}
 
+/* swipe-to-delete rows */
+.swipe{position:relative;overflow:hidden}
+.swipe+.swipe{border-top:1px solid var(--div)}
+.swdel{position:absolute;right:0;top:0;bottom:0;width:88px;background:#EF4444;color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center}
+.swc{position:relative;z-index:1;background:var(--surface);transition:transform .2s ease;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.swc .lrow{border-top:0}
+.swc .circle .ic{width:20px;height:20px;color:var(--b600)}
+
 /* place results: photo cards */
 .pcards{display:flex;flex-direction:column;gap:12px}
 .pcard{background:var(--surface);border-radius:20px;border:1px solid var(--line);box-shadow:0 6px 18px rgba(15,27,61,.08);overflow:hidden}
@@ -450,13 +458,14 @@ function seed(){
       {id:uid(),name:'Coffee',emoji:'☕',items:[id('Tim')]}
     ],
     shortcuts:[id("Handel")],
-    recents:[],parked:null,resume:null,planned:[],
+    recents:[],searches:[],parked:null,resume:null,planned:[],
     budget:12,spent:0,memory:true
   };
 }
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
 if(!S||S.v!==1)S=seed();
+if(!Array.isArray(S.searches))S.searches=[];
 let persistOK=true;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){persistOK=false}}
 const fav=id=>S.favs.find(x=>x.id===id);
@@ -989,15 +998,22 @@ function briefScreen(){
 let BRIEF='';
 
 /* ---- trips (19) + planner (20) ---- */
+const whenStr=iso=>{try{const d=new Date(iso);return d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+' · '+fmtTime(iso)}catch(e){return''}};
+/* a list row you can swipe left to reveal Delete */
+const swipeRow=(inner,delAct,delAttr)=>`<div class="swipe"><button class="swdel" data-act="${delAct}" ${delAttr} aria-label="Delete">Delete</button><div class="swc">${inner}</div></div>`;
 function tripsScreen(){
-  const r=S.resume,rs=S.recents;
-  return subHdr('History')+`<div class="pad stack" style="margin-top:16px">
-  ${r?`<div class="gcard stack"><div class="h3">Current</div><div class="sub">Heading to ${esc(r.stop)}, then back to ${esc(r.name)}</div>${goLink({name:r.name,addr:r.addr,area:r.area},'btn secondary block','Resume to '+esc(r.name),{id:r.id})}</div>`:`<div class="gcard"><div class="h3">Current</div><div class="sub">No trip in progress. Start one from Home or ask Roady.</div></div>`}
-  </div>
+  const r=S.resume,rs=S.recents,ss=S.searches;
+  const searches=ss.length?ss.slice(0,40).map(x=>swipeRow(`<button class="lrow" data-act="try" data-q="${esc(x.q)}"><span class="circle">${ic('search')}</span><div class="grow"><div class="t ell">${esc(x.q)}</div><div class="s ell">${esc(whenStr(x.t))}${x.city?' · '+esc(x.city):''}</div></div>${ic('chev')}</button>`,'delsearch',`data-id="${x.id}"`)).join(''):'<div class="empty">What you ask Roady shows up here with the date, time and where you were.</div>';
+  const trips=rs.length?rs.map((x,i)=>swipeRow(`<div class="lrow"><span class="circle emoji">${esc(x.emoji||'📍')}</span><div class="grow"><div class="t ell">${esc(x.name)}</div><div class="s ell">${esc(whenStr(x.t))} · ${esc(NAVS[x.app||'google'].name)}</div></div>${goLink({name:x.name,addr:x.addr,area:x.area},'pill go','Again',{id:x.id})}</div>`,'deltrip',`data-i="${i}"`)).join(''):'<div class="empty">Trips you start show up here.</div>';
+  return subHdr('History')+`
+  ${r?`<div class="pad" style="margin-top:16px"><div class="gcard stack"><div class="h3">Current</div><div class="sub">Heading to ${esc(r.stop)}, then back to ${esc(r.name)}</div>${goLink({name:r.name,addr:r.addr,area:r.area},'btn secondary block','Resume to '+esc(r.name),{id:r.id})}</div></div>`:''}
+  <div class="shead"><h2 class="h2">Recent searches</h2>${ss.length?'<button class="link" data-act="clearsearches">Clear all</button>':''}</div>
+  ${ss.length?'<p class="cap pad" style="margin:-4px 0 8px">Tap to search again. Swipe left to delete.</p>':''}
+  <div class="rows">${searches}</div>
+  <div class="shead"><h2 class="h2">Trips</h2>${rs.length?'<button class="link" data-act="clearrecents">Clear all</button>':''}</div>
+  <div class="rows">${trips}</div>
   <div class="shead"><h2 class="h2">Planned</h2><button class="link" data-act="planner">New trip ${ic('plus')}</button></div>
-  <div class="rows">${S.planned.length?S.planned.map(t=>`<div class="lrow"><span class="circle emoji">🗓️</span><div class="grow"><div class="t ell">${esc(t.name)}</div><div class="s">${t.stops.length} stops</div></div><button class="pill go" data-act="planner" data-id="${t.id}">Open</button><button class="iconbtn sm" data-act="delplan" data-id="${t.id}" aria-label="Delete trip">${ic('trash')}</button></div>`).join(''):'<div class="empty">No planned trips. Tap New trip to chain stops.</div>'}</div>
-  <div class="shead"><h2 class="h2">Previous</h2></div>
-  <div class="rows">${rs.length?rs.map(x=>`<div class="lrow"><span class="circle emoji">${esc(x.emoji||'📍')}</span><div class="grow"><div class="t ell">${esc(x.name)}</div><div class="s">${esc(new Date(x.t).toLocaleDateString('en-US',{month:'short',day:'numeric'}))} · ${esc(fmtTime(x.t))} · ${esc(NAVS[x.app||'google'].name)}</div></div>${goLink({name:x.name,addr:x.addr,area:x.area},'pill go','Again',{id:x.id})}</div>`).join(''):'<div class="empty">Trips you start show up here.</div>'}</div>`;
+  <div class="rows">${S.planned.length?S.planned.map(t=>`<div class="lrow"><span class="circle emoji">🗓️</span><div class="grow"><div class="t ell">${esc(t.name)}</div><div class="s">${t.stops.length} stops</div></div><button class="pill go" data-act="planner" data-id="${t.id}">Open</button><button class="iconbtn sm" data-act="delplan" data-id="${t.id}" aria-label="Delete trip">${ic('trash')}</button></div>`).join(''):'<div class="empty">No planned trips. Tap New trip to chain stops.</div>'}</div>`;
 }
 let PLAN=null;
 function plannerScreen(){
@@ -1408,7 +1424,14 @@ async function runAI(o,text){
 
 /* ---- run an intent ---- */
 const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr'].includes(a.type)||(a.type==='nav'&&a.hot));
+/* search history: what you asked, when, and the city you were in */
+function logSearch(q){
+  q=String(q||'').trim();if(!q)return;
+  S.searches.unshift({id:uid(),q,t:today(),city:WX&&WX.city&&WX.city!=='Near you'?WX.city:'',lat:LASTPOS?LASTPOS.lat:null,lng:LASTPOS?LASTPOS.lng:null});
+  S.searches=S.searches.slice(0,100);save();
+}
 async function handle(text){
+  logSearch(text);
   if(cur().s==='chat')LAYER='';
   else if(!ASKOPEN)openAsk();
   addMsg('u',text);
@@ -1498,7 +1521,8 @@ function openBook(id,name,b={}){
 function openOrder(id,name){OR={id:id||'',name,items:[],pn:S.name,pt:''};go('order',{})}
 
 /* ---- park and pin ---- */
-function getPos(){return new Promise(res=>{try{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude}),()=>res(null),{timeout:6000,maximumAge:30000,enableHighAccuracy:true})}catch(e){res(null)}})}
+let LASTPOS=null;
+function getPos(){return new Promise(res=>{try{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>{LASTPOS={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};res(LASTPOS)},()=>res(null),{timeout:8000,maximumAge:60000,enableHighAccuracy:true})}catch(e){res(null)}})}
 async function doPark(){
   toast('Saving your spot…');
   const pos=await getPos();
@@ -1595,7 +1619,7 @@ const ACT={
   closeask:()=>{ASKOPEN=false;paintLayer();const aq=$('#askq');if(aq)aq.value=''},
   nearby:el=>{
     const q=el.dataset.q,label=el.dataset.label||q;
-    openAsk();addMsg('u',`${label} near me`);placesSearch(q,false,q);
+    openAsk();logSearch(`${label} near me`);addMsg('u',`${label} near me`);placesSearch(q,false,q);
   },
   wx:()=>loadWx(true),
   traffic:el=>{let d=null;try{d=JSON.parse(el.dataset.dest)}catch(e){}if(d)trafficSheet(d)},
@@ -1685,6 +1709,10 @@ const ACT={
   addhot:()=>{if(S.hot.length<4){S.hot.push({id:uid(),name:'Gym',emoji:'🏋️',addr:'',mins:''});save();render()}},
   rmhot:el=>{if(S.hot.length>3){S.hot.splice(+el.dataset.i,1);save();render()}},
   clearrecents:()=>{S.recents=[];save();render();toast('Recent trips cleared.')},
+  delsearch:el=>{S.searches=S.searches.filter(x=>x.id!==el.dataset.id);save();render()},
+  deltrip:el=>{S.recents.splice(+el.dataset.i,1);save();render()},
+  clearsearches:()=>confirmSheet('Clear search history?','Every search in your history is removed from this phone.','confirmclearsearches','','Clear all'),
+  confirmclearsearches:()=>{S.searches=[];save();LAYER='';render();toast('Search history cleared.')},
   wipe:()=>confirmSheet('Delete all Roady data?','Favorites, folders, trips and settings in this browser are erased and can’t be recovered.','confirmwipe','','Delete everything'),
   confirmwipe:()=>{try{localStorage.removeItem(KEY)}catch(e){}S=seed();LAYER='';convo=[];ctx.place=null;OB={step:0};setTab('home')},
   redo:()=>{S.onboarded=false;OB={step:0};render()},
@@ -1699,6 +1727,23 @@ function moveItem(el,d){
   save();render();
 }
 
+/* ---- swipe a history row left to reveal Delete ---- */
+let SW=null,swipeJust=false;const SWX=88;
+document.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.swdel'))return;
+  const c=e.target.closest('.swc');
+  document.querySelectorAll('.swc.open').forEach(o=>{if(o!==c){o.classList.remove('open');o.style.transform=''}});
+  if(!c)return;SW={c,x:e.clientX,y:e.clientY,dx:c.classList.contains('open')?-SWX:0,base:c.classList.contains('open')?-SWX:0,moved:false,vert:false}});
+document.addEventListener('pointermove',e=>{
+  if(!SW||SW.vert)return;const dx=e.clientX-SW.x,dy=e.clientY-SW.y;
+  if(!SW.moved){if(Math.abs(dy)>8&&Math.abs(dy)>Math.abs(dx)){SW.vert=true;return}if(Math.abs(dx)<8)return;SW.moved=true}
+  SW.dx=Math.max(-SWX,Math.min(0,SW.base+dx));SW.c.style.transition='none';SW.c.style.transform=`translateX(${SW.dx}px)`});
+const swEnd=()=>{if(!SW)return;const c=SW.c;c.style.transition='';
+  const open=SW.moved?SW.dx<-SWX/2:false;
+  if(SW.moved||SW.base<0)swipeJust=true;
+  c.classList.toggle('open',open);c.style.transform=open?`translateX(-${SWX}px)`:'';SW=null};
+document.addEventListener('pointerup',swEnd);document.addEventListener('pointercancel',()=>{if(SW){SW.moved=false;swEnd();swipeJust=false}});
+
 /* ---- delegated events ---- */
 let lpFlag=false,lpTimer=null;
 document.addEventListener('pointerdown',e=>{lpFlag=false;const el=e.target.closest('[data-lp]');if(!el)return;clearTimeout(lpTimer);lpTimer=setTimeout(()=>{
@@ -1707,6 +1752,8 @@ document.addEventListener('pointerdown',e=>{lpFlag=false;const el=e.target.close
 document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-lp]'))e.preventDefault()});
 document.addEventListener('click',e=>{
   if(lpFlag){lpFlag=false;e.preventDefault();return}
+  if(swipeJust&&!e.target.closest('.swdel')){swipeJust=false;e.preventDefault();return}
+  swipeJust=false;
   const a=e.target.closest('a[data-trip]');
   if(a){let t=null;try{t=JSON.parse(a.dataset.trip)}catch(x){}
     if(t){recordTrip(t);if(a.dataset.ch&&CH.make){S.nav=CH.app;save()}}
@@ -1759,6 +1806,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(LISTEN){ACT.canc
 
 /* ---- boot ---- */
 /* weather banner: Open-Meteo (no key) + city name. Loads on open; the phone asks once for location. */
+const placeName=g=>{const a=(g&&g.address)||{};return a.city||a.town||a.village||a.hamlet||a.suburb||a.municipality||a.county||'Near you'};
 async function loadWx(tapped){
   try{
     if(tapped)toast('Getting local weather…');
@@ -1767,9 +1815,9 @@ async function loadWx(tapped){
     WX_ERR=false;
     const [w,g]=await Promise.all([
       fetch(`https://api.open-meteo.com/v1/forecast?latitude=${pos.lat}&longitude=${pos.lng}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`).then(r=>r.json()),
-      fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${pos.lat}&longitude=${pos.lng}&localityLanguage=en`).then(r=>r.json()).catch(()=>({}))
+      fetch(`https://nominatim.openstreetmap.org/reverse?lat=${pos.lat.toFixed(5)}&lon=${pos.lng.toFixed(5)}&format=jsonv2&zoom=10&addressdetails=1`).then(r=>r.json()).catch(()=>({}))
     ]);
-    WX={lat:pos.lat,lng:pos.lng,t:Math.round(w.current.temperature_2m),desc:WMO(w.current.weather_code),city:g.city||g.locality||'Near you'};
+    WX={lat:pos.lat,lng:pos.lng,t:Math.round(w.current.temperature_2m),desc:WMO(w.current.weather_code),city:placeName(g)};
     if(cur().s==='home')render();
   }catch(e){if(tapped)toast('Weather isn’t available right now.')}
 }

@@ -260,7 +260,14 @@ async function runAI(o,text){
 
 /* ---- run an intent ---- */
 const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr'].includes(a.type)||(a.type==='nav'&&a.hot));
+/* search history: what you asked, when, and the city you were in */
+function logSearch(q){
+  q=String(q||'').trim();if(!q)return;
+  S.searches.unshift({id:uid(),q,t:today(),city:WX&&WX.city&&WX.city!=='Near you'?WX.city:'',lat:LASTPOS?LASTPOS.lat:null,lng:LASTPOS?LASTPOS.lng:null});
+  S.searches=S.searches.slice(0,100);save();
+}
 async function handle(text){
+  logSearch(text);
   if(cur().s==='chat')LAYER='';
   else if(!ASKOPEN)openAsk();
   addMsg('u',text);
@@ -350,7 +357,8 @@ function openBook(id,name,b={}){
 function openOrder(id,name){OR={id:id||'',name,items:[],pn:S.name,pt:''};go('order',{})}
 
 /* ---- park and pin ---- */
-function getPos(){return new Promise(res=>{try{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude}),()=>res(null),{timeout:6000,maximumAge:30000,enableHighAccuracy:true})}catch(e){res(null)}})}
+let LASTPOS=null;
+function getPos(){return new Promise(res=>{try{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>{LASTPOS={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};res(LASTPOS)},()=>res(null),{timeout:8000,maximumAge:60000,enableHighAccuracy:true})}catch(e){res(null)}})}
 async function doPark(){
   toast('Saving your spot…');
   const pos=await getPos();
@@ -447,7 +455,7 @@ const ACT={
   closeask:()=>{ASKOPEN=false;paintLayer();const aq=$('#askq');if(aq)aq.value=''},
   nearby:el=>{
     const q=el.dataset.q,label=el.dataset.label||q;
-    openAsk();addMsg('u',`${label} near me`);placesSearch(q,false,q);
+    openAsk();logSearch(`${label} near me`);addMsg('u',`${label} near me`);placesSearch(q,false,q);
   },
   wx:()=>loadWx(true),
   traffic:el=>{let d=null;try{d=JSON.parse(el.dataset.dest)}catch(e){}if(d)trafficSheet(d)},
@@ -537,6 +545,10 @@ const ACT={
   addhot:()=>{if(S.hot.length<4){S.hot.push({id:uid(),name:'Gym',emoji:'🏋️',addr:'',mins:''});save();render()}},
   rmhot:el=>{if(S.hot.length>3){S.hot.splice(+el.dataset.i,1);save();render()}},
   clearrecents:()=>{S.recents=[];save();render();toast('Recent trips cleared.')},
+  delsearch:el=>{S.searches=S.searches.filter(x=>x.id!==el.dataset.id);save();render()},
+  deltrip:el=>{S.recents.splice(+el.dataset.i,1);save();render()},
+  clearsearches:()=>confirmSheet('Clear search history?','Every search in your history is removed from this phone.','confirmclearsearches','','Clear all'),
+  confirmclearsearches:()=>{S.searches=[];save();LAYER='';render();toast('Search history cleared.')},
   wipe:()=>confirmSheet('Delete all Roady data?','Favorites, folders, trips and settings in this browser are erased and can’t be recovered.','confirmwipe','','Delete everything'),
   confirmwipe:()=>{try{localStorage.removeItem(KEY)}catch(e){}S=seed();LAYER='';convo=[];ctx.place=null;OB={step:0};setTab('home')},
   redo:()=>{S.onboarded=false;OB={step:0};render()},
@@ -551,6 +563,23 @@ function moveItem(el,d){
   save();render();
 }
 
+/* ---- swipe a history row left to reveal Delete ---- */
+let SW=null,swipeJust=false;const SWX=88;
+document.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.swdel'))return;
+  const c=e.target.closest('.swc');
+  document.querySelectorAll('.swc.open').forEach(o=>{if(o!==c){o.classList.remove('open');o.style.transform=''}});
+  if(!c)return;SW={c,x:e.clientX,y:e.clientY,dx:c.classList.contains('open')?-SWX:0,base:c.classList.contains('open')?-SWX:0,moved:false,vert:false}});
+document.addEventListener('pointermove',e=>{
+  if(!SW||SW.vert)return;const dx=e.clientX-SW.x,dy=e.clientY-SW.y;
+  if(!SW.moved){if(Math.abs(dy)>8&&Math.abs(dy)>Math.abs(dx)){SW.vert=true;return}if(Math.abs(dx)<8)return;SW.moved=true}
+  SW.dx=Math.max(-SWX,Math.min(0,SW.base+dx));SW.c.style.transition='none';SW.c.style.transform=`translateX(${SW.dx}px)`});
+const swEnd=()=>{if(!SW)return;const c=SW.c;c.style.transition='';
+  const open=SW.moved?SW.dx<-SWX/2:false;
+  if(SW.moved||SW.base<0)swipeJust=true;
+  c.classList.toggle('open',open);c.style.transform=open?`translateX(-${SWX}px)`:'';SW=null};
+document.addEventListener('pointerup',swEnd);document.addEventListener('pointercancel',()=>{if(SW){SW.moved=false;swEnd();swipeJust=false}});
+
 /* ---- delegated events ---- */
 let lpFlag=false,lpTimer=null;
 document.addEventListener('pointerdown',e=>{lpFlag=false;const el=e.target.closest('[data-lp]');if(!el)return;clearTimeout(lpTimer);lpTimer=setTimeout(()=>{
@@ -559,6 +588,8 @@ document.addEventListener('pointerdown',e=>{lpFlag=false;const el=e.target.close
 document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-lp]'))e.preventDefault()});
 document.addEventListener('click',e=>{
   if(lpFlag){lpFlag=false;e.preventDefault();return}
+  if(swipeJust&&!e.target.closest('.swdel')){swipeJust=false;e.preventDefault();return}
+  swipeJust=false;
   const a=e.target.closest('a[data-trip]');
   if(a){let t=null;try{t=JSON.parse(a.dataset.trip)}catch(x){}
     if(t){recordTrip(t);if(a.dataset.ch&&CH.make){S.nav=CH.app;save()}}
@@ -611,6 +642,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(LISTEN){ACT.canc
 
 /* ---- boot ---- */
 /* weather banner: Open-Meteo (no key) + city name. Loads on open; the phone asks once for location. */
+const placeName=g=>{const a=(g&&g.address)||{};return a.city||a.town||a.village||a.hamlet||a.suburb||a.municipality||a.county||'Near you'};
 async function loadWx(tapped){
   try{
     if(tapped)toast('Getting local weather…');
@@ -619,9 +651,9 @@ async function loadWx(tapped){
     WX_ERR=false;
     const [w,g]=await Promise.all([
       fetch(`https://api.open-meteo.com/v1/forecast?latitude=${pos.lat}&longitude=${pos.lng}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`).then(r=>r.json()),
-      fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${pos.lat}&longitude=${pos.lng}&localityLanguage=en`).then(r=>r.json()).catch(()=>({}))
+      fetch(`https://nominatim.openstreetmap.org/reverse?lat=${pos.lat.toFixed(5)}&lon=${pos.lng.toFixed(5)}&format=jsonv2&zoom=10&addressdetails=1`).then(r=>r.json()).catch(()=>({}))
     ]);
-    WX={lat:pos.lat,lng:pos.lng,t:Math.round(w.current.temperature_2m),desc:WMO(w.current.weather_code),city:g.city||g.locality||'Near you'};
+    WX={lat:pos.lat,lng:pos.lng,t:Math.round(w.current.temperature_2m),desc:WMO(w.current.weather_code),city:placeName(g)};
     if(cur().s==='home')render();
   }catch(e){if(tapped)toast('Weather isn’t available right now.')}
 }
