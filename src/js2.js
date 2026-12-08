@@ -148,7 +148,6 @@ function homeScreen(){
   const recent=RECENT_CATS.map(c=>{const n=visitCount(c);return tile(UI[c.k],c.label,n?`${n} visit${n>1?'s':''}`:'Nearby',`data-act="nearby" data-q="${esc(c.q)}" data-label="${esc(c.label)}"`)}).join('');
   const mine=[[UI.fav,'Favorites','data-act="tab" data-t="favs"'],[UI.saved,'Saved Places','data-act="customize"'],[UI.routes,'My Routes','data-act="tab" data-t="trips"'],[UI.hotel,'Hotels','data-act="nearby" data-q="hotels" data-label="Hotels"'],[UI.travel,'Travel','data-act="planner"']].map(([i,l,a])=>tile(i,l,'',a)).join('');
   return `<header class="hero"><img src="${UI.hero}" alt="Roady, your driving co-pilot"><button class="burger" data-act="drawer" aria-label="Menu">${ic('menu')}</button><div class="hfade"></div></header>
-  <div class="hello"><h1>${greeting()}, ${esc(S.name)}</h1><button class="ava" data-act="gome" aria-label="Your settings"><img src="${UI.avatar}" alt=""></button></div>
   <form class="askbar" data-form="ask"><div class="askl"><div class="askrow">${ic('search','asks')}<span class="vdiv"></span><input id="askq" name="q" autocomplete="off" enterkeyhint="go" placeholder="Ask Roady anything" aria-label="Ask Roady anything"></div>${waveHtml()}</div><button type="button" class="bigmic" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button></form>
   ${duoRow()}${parkedCard()}${resumeCard()}
   <section class="panel rp"><div class="phead"><h2>Recent Places</h2><button class="see" data-act="tab" data-t="trips">See All ${ic('chev')}</button></div><div class="tiles">${recent}</div></section>
