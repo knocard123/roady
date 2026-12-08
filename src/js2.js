@@ -96,20 +96,26 @@ function visitCount(c){
   return trips+visits;
 }
 function tile(img,label,sub,attrs){return `<button class="tile" ${attrs}><img src="${img}" alt=""><span class="tl">${esc(label)}</span>${sub?`<span class="ts">${esc(sub)}</span>`:''}</button>`}
-function duoRow(){
+/* Home · Work · Favorites, three equal buttons under the Ask bar */
+function trioRow(){
   const art={'🏠':UI.home,'💼':UI.work};
-  return `<div class="duo">`+S.hot.slice(0,2).map(h=>{
-    const inner=`${art[h.emoji]?`<img src="${art[h.emoji]}" alt="">`:`<span class="emoji dem">${esc(h.emoji)}</span>`}<span class="dl">${esc(h.name)}${h.addr?'':'<small>Set address</small>'}</span>`;
-    return h.addr?goLink({name:h.name,addr:h.addr},'duobtn',inner,{}).replace('<a ','<a data-lp="1" '):`<button class="duobtn" data-lp="1" data-act="edithot" data-id="${h.id}">${inner}</button>`;
-  }).join('')+`</div>`;
+  const hot=S.hot.slice(0,2).map(h=>{
+    const inner=`${art[h.emoji]?`<img src="${art[h.emoji]}" alt="">`:`<span class="emoji dem">${esc(h.emoji)}</span>`}<span class="dl">${esc(h.name)}</span><small>${h.addr?'Tap to go':'Set address'}</small>`;
+    return h.addr?goLink({name:h.name,addr:h.addr},'tribtn',inner,{}).replace('<a ','<a data-lp="1" '):`<button class="tribtn" data-lp="1" data-act="edithot" data-id="${h.id}">${inner}</button>`;
+  }).join('');
+  return `<div class="trio">${hot}<button class="tribtn" data-act="tab" data-t="favs"><img src="${UI.fav}" alt=""><span class="dl">Favorites</span><small>${S.favs.length} saved</small></button></div>`;
 }
 let WX=null;
 const WMO=(c,day=1)=>c===0?(day?'Sunny':'Clear'):c<=2?'Partly Cloudy':c===3?'Cloudy':c<=48?'Foggy':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':'Storms';
 let WX_ERR=false;
 const commuteHot=()=>{const w=S.hot.find(h=>h.id==='w'&&h.addr),h=S.hot.find(h=>h.id==='h'&&h.addr);return (new Date().getHours()<12?w||h:h||w)||S.hot.find(x=>x.addr)||null};
-function wxBanner(){
+/* weather lives in a small pill on the header; the middle bar is just traffic */
+function wxPill(){
+  return `<button class="wxbar" data-act="wx" aria-label="Weather, tap to refresh"><img src="${UI.sun}" alt="">${WX?`<b>${WX.t}°</b><span>${esc(WX.desc)}</span><i>·</i><span class="wxcity">${esc(WX.city)}</span>`:`<span>${WX_ERR?'Weather unavailable · tap to retry':'Getting local weather…'}</span>`}</button>`;
+}
+function trafficBar(){
   const ch=commuteHot();
-  return `<div class="wx"><button class="wxw" data-act="wx" aria-label="Refresh weather"><img class="wxi" src="${UI.sun}" alt=""><span class="wxt"><b>${WX?esc(WX.city):'Local weather'}</b><span>${WX?`${WX.t}° and ${esc(WX.desc)}`:WX_ERR?'Tap to allow location':'Loading…'}</span></span></button><span class="wxdiv"></span><button class="wxr" data-act="traffichome" aria-label="Check traffic"><img class="wxc" src="${UI.cars}" alt=""><span class="wxt"><b>Traffic</b><span class="tchip">${ch?'To '+esc(ch.name):'Check'}</span></span>${ic('chev','wxchev')}</button></div>`;
+  return `<button class="wx tbar" data-act="traffichome"><img class="wxc" src="${UI.cars}" alt=""><span class="wxt"><b>Traffic delays &amp; closures</b><span>${ch?'Your drive to '+esc(ch.name):'Around you'}</span></span><span class="tcheck">Check</span></button>`;
 }
 const trafficMapUrl=(ll,app)=>app==='waze'?`https://waze.com/ul?ll=${ll}&zoom=12`:app==='apple'?`https://maps.apple.com/?ll=${ll}&z=12`:`https://www.google.com/maps/@?api=1&map_action=map&center=${ll}&zoom=12&layer=traffic`;
 const trafficBtn=(dest,cls='btn secondary grow sm',label='🚦 Check traffic')=>`<button class="${cls}" data-act="traffic" data-dest='${esc(JSON.stringify(dest))}'>${label}</button>`;
@@ -145,20 +151,23 @@ function trafficSheet(dest){
 }
 const fmtDur=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
 function homeScreen(){
-  const recent=RECENT_CATS.map(c=>{const n=visitCount(c);return tile(UI[c.k],c.label,n?`${n} visit${n>1?'s':''}`:'Nearby',`data-act="nearby" data-q="${esc(c.q)}" data-label="${esc(c.label)}"`)}).join('');
+  const recent=RECENT_CATS.map(c=>{const n=visitCount(c);return c.k==='gas'?tile(UI.gas,'Gas','Lowest','data-act="cheapgas"'):tile(UI[c.k],c.label,n?`${n} visit${n>1?'s':''}`:'Nearby',`data-act="nearby" data-q="${esc(c.q)}" data-label="${esc(c.label)}"`)}).join('');
   const mine=[[UI.fav,'Favorites','data-act="tab" data-t="favs"'],[UI.saved,'Saved Places','data-act="customize"'],[UI.routes,'My Routes','data-act="tab" data-t="trips"'],[UI.hotel,'Hotels','data-act="nearby" data-q="hotels" data-label="Hotels"'],[UI.travel,'Travel','data-act="planner"']].map(([i,l,a])=>tile(i,l,'',a)).join('');
-  return `<header class="hero"><img src="${UI.hero}" alt="Roady, your driving co-pilot"><button class="burger" data-act="drawer" aria-label="Menu">${ic('menu')}</button><div class="hfade"></div></header>
+  return `${wxPill()}<header class="hero"><img src="${UI.hero}" alt="Roady, your driving co-pilot"><button class="burger" data-act="drawer" aria-label="Menu">${ic('menu')}</button><div class="hfade"></div></header>
   <form class="askbar" data-form="ask"><div class="askl"><div class="askrow">${ic('search','asks')}<span class="vdiv"></span><input id="askq" name="q" autocomplete="off" enterkeyhint="go" placeholder="Ask Roady anything" aria-label="Ask Roady anything"></div>${waveHtml()}</div><button type="button" class="bigmic" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button></form>
-  ${duoRow()}${parkedCard()}${resumeCard()}
+  <button class="pastebtn" data-act="pasteclip">📋 Paste an address from a text</button>
+  ${trioRow()}${parkedCard()}${resumeCard()}
   <section class="panel rp"><div class="phead"><h2>Recent Places</h2><button class="see" data-act="tab" data-t="trips">See All ${ic('chev')}</button></div><div class="tiles">${recent}</div></section>
-  ${wxBanner()}
+  ${trafficBar()}
   <section class="panel mp"><div class="phead"><h2>My Places</h2><button class="see" data-act="tab" data-t="favs">See All ${ic('chev')}</button></div><div class="tiles">${mine}</div></section>`;
 }
 
 /* ---- burger menu (03) ---- */
+/* open the menu exactly over the burger button, wherever the header puts it */
+const menuPos=()=>{const b=document.querySelector('.hero .burger,.hdr .hbtn'),a=document.querySelector('#app');if(!b||!a)return'';const r=b.getBoundingClientRect(),o=a.getBoundingClientRect();return `top:${Math.round(r.top-o.top)}px;left:${Math.round(r.left-o.left)}px`};
 function drawerHtml(){
   const it=(img,label,act,sub)=>`<button class="mitem" role="menuitem" data-act="${act}"><img src="${img}" alt=""><span class="grow">${label}${sub?`<small>${sub}</small>`:''}</span>${ic('chev')}</button>`;
-  return `<div class="scrim soft" data-act="closesheet"></div><div class="menu" role="menu" aria-label="Menu"><button class="burger on" data-act="closesheet" aria-label="Close menu">${ic('menu')}</button><div class="mcard">${it(UI.gear,'Settings','gome')}${it(UI.car,'Drive Mode','menudrive',S.drive?'On · tap to turn off':'Bigger buttons for the road')}${it(UI.cal,'Plans','menuplans')}</div></div>`;
+  return `<div class="scrim soft" data-act="closesheet"></div><div class="menu" role="menu" aria-label="Menu" style="${menuPos()}"><button class="burger on" data-act="closesheet" aria-label="Close menu">${ic('menu')}</button><div class="mcard">${it(UI.gear,'Settings','gome')}${it(UI.car,'Drive Mode','menudrive',S.drive?'On · tap to turn off':'Bigger buttons for the road')}${it(UI.cal,'Plans','menuplans')}</div></div>`;
 }
 const TMPL={classic:'Classic',appgrid:'App Grid',minimal:'Minimal'};
 function openDrawer(){ASKOPEN=false;LAYER=drawerHtml();paintLayer()}
@@ -265,6 +274,16 @@ function cardHtml(c){
   if(c.k==='stops')return `<button class="btn primary block" data-act="stops" data-q="${esc(c.q)}">${ic('search')} Find ${esc(c.q)} along your route</button>`;
   if(c.k==='brief')return `<button class="btn primary block" data-act="brief" data-name="${esc(c.name)}" data-id="${c.id||''}">${ic('route')} Open the trip briefing</button>`;
   if(c.k==='paste')return `<button class="btn primary block" data-act="pastesheet">📋 Review pasted address</button>`;
+  if(c.k==='gaslist'){
+    const app=sessionNav||S.nav,fuel=S.fuel||'REGULAR_UNLEADED',label=(FUELS.find(f=>f[0]===fuel)||FUELS[0])[1];
+    const have=k=>c.rows.some(x=>x.prices[k]);
+    const tabs=`<div class="fueltabs">${FUELS.map(([k,l])=>`<button class="${k===fuel?'on':''}" data-act="gasfuel" data-k="${k}" ${have(k)?'':'disabled'}>${l}</button>`).join('')}</div>`;
+    const list=gasRank(c.rows,fuel,c.from);
+    if(!list.length)return tabs+`<div class="card empty">No stations nearby posted a ${label.toLowerCase()} price today.</div>`;
+    return tabs+`<div class="gashead">Lowest ${label.toLowerCase()} near you: <b>$${list[0].price.toFixed(2)}</b> at ${esc(list[0].name)}</div><div class="card flush gaslist">`+list.map((g,i)=>{const pj=esc(JSON.stringify((({raw,price,upd,...d})=>d)(g)));
+      return `<div class="gasrow"><button class="gasmain" data-act="showplace" data-place='${pj}'><span class="gasprice ${i===0?'best':''}">$${g.price.toFixed(2)}<small>${esc(label)}</small></span><span class="pinfo"><span class="pname">${esc(g.name)}</span><span class="pmeta">${g.mi!=null?g.mi+' mi away':''}${g.upd?' · updated '+agoStr(g.upd):''}</span><span class="paddr">${esc(g.area)}</span></span></button></div>
+      <div class="gasacts">${addStopLink(destOf(g),app)}${goLink(destOf(g),'btn primary sm grow','Go',{app})}</div>`}).join('')+`</div><p class="cap" style="margin:6px 4px 0">Prices are posted by stations through Google and can lag the pump.</p>`;
+  }
   if(c.k==='placelist'){
     const app=sessionNav||S.nav;
     return `<div class="pcards">`+c.places.map((raw,i)=>{
@@ -299,21 +318,47 @@ function findAddresses(text){
   }
   return [...new Set(out)];
 }
-function pasteSheet(text){
+/* paste an address from a text: confirm it on a map, send it to any nav app, save it as a customer */
+const normAddr=a=>String(a||'').toLowerCase().split(',')[0].replace(/[.#]/g,' ').replace(/\b(street)\b/g,'st').replace(/\b(avenue)\b/g,'ave').replace(/\b(road)\b/g,'rd').replace(/\b(drive)\b/g,'dr').replace(/\b(lane)\b/g,'ln').replace(/\b(court)\b/g,'ct').replace(/\b(boulevard)\b/g,'blvd').replace(/\b(north)\b/g,'n').replace(/\b(south)\b/g,'s').replace(/\b(east)\b/g,'e').replace(/\b(west)\b/g,'w').replace(/\s+/g,' ').trim();
+const savedAt=addr=>{const n=normAddr(addr);return n?S.favs.find(f=>f.addr&&normAddr(f.addr)===n):null};
+function pasteSheet(text,keepSel){
   const addrs=text?findAddresses(text):[];
-  const sel=cur().__sel||0;
-  let body=`<h2 class="h2">Paste an address</h2><p class="cap" style="margin:4px 0 12px">Roady pulls the address out of a text, email or web page.</p>
-  <textarea class="input" id="pastebox" placeholder="Paste text here…" aria-label="Pasted text">${esc(text||'')}</textarea>`;
-  if(text&&!addrs.length)body+=`<div class="found" style="margin-top:12px">🤔 I didn’t find a street address in that. Try pasting just the part with the number and street.</div>`;
-  if(!addrs.length)body+=`<button class="btn primary block" style="margin-top:12px" data-act="findaddr">Find the address</button>`;
-  if(addrs.length){
-    body+=`<div class="pastebox" style="margin-top:12px"><div class="faded">${esc(text.length>180?text.slice(0,180)+'…':text)}</div>${addrs.length>1?`<div class="cap" style="margin-bottom:8px">I found ${addrs.length} addresses. Pick one.</div>`:''}
-    <div class="stack">${addrs.map((a,i)=>`<button type="button" class="found" style="width:100%;text-align:left;${i===sel?'box-shadow:0 0 0 2px var(--b500)':''}" data-act="pickaddr" data-i="${i}"><span>📍</span><span class="grow">${esc(a)}${addrs.length===1?'<span class="cap" style="display:block;font-weight:400">Use this address?</span>':''}</span></button>`).join('')}</div>
-    <label class="lbl" style="margin-top:12px" for="paddr">Edit before using</label><input class="input" id="paddr" value="${esc(addrs[sel]||'')}">
-    <div class="row" style="margin-top:12px">${goLink({name:'Pasted address',addr:addrs[sel]||''},'btn primary grow','Go',{})}<button class="btn secondary grow" data-act="saveaddr">Save</button></div></div>`;
+  const sel=keepSel&&PASTE.text===text?PASTE.sel:0;
+  PASTE={text:text||'',addrs,sel,geo:keepSel&&PASTE.text===text?PASTE.geo:null,edit:keepSel&&PASTE.text===text?PASTE.edit:''};
+  if(!addrs.length){
+    sheet(`<h2 class="h2">📋 Paste an address</h2><p class="cap" style="margin:4px 0 12px;font-size:14px">Copy the text message, then tap Paste. Roady finds the address in it.</p>
+    <button class="btn primary block" data-act="pasteclip">📋 Paste from clipboard</button>
+    <textarea class="input" id="pastebox" style="margin-top:12px" placeholder="…or paste or type the message here" aria-label="Pasted text">${esc(text||'')}</textarea>
+    ${text?`<div class="found" style="margin-top:12px">🤔 I didn’t find a street address in that. Check the message has a house number and street.</div>`:''}
+    <button class="btn secondary block" style="margin-top:12px" data-act="findaddr">Find the address</button>`);
+    return;
   }
-  PASTE={text:text||'',addrs,sel};
-  sheet(body);
+  const addr=PASTE.edit||addrs[sel],g=PASTE.geo,app=sessionNav||S.nav;
+  const dest=g?{name:g.name||addr,addr:g.addr||addr,lat:g.lat,lng:g.lng}:{name:addr,addr};
+  const match=savedAt(addr)||(g&&savedAt(g.addr));
+  const navBtn=k=>goLink(match?destOf(match):dest,`navbtn ${k===app?'def':''}`,`${glyph(k,30)}<span>${NAVS[k].name}</span>`,{app:k,id:match?match.id:''});
+  sheet(`<div class="row between"><h2 class="h2">📍 Address found</h2><button class="iconbtn sm" data-act="closesheet" aria-label="Close">${ic('close')}</button></div>
+  ${match?`<div class="custmatch">👤 This is <b>${esc(match.name)}</b><span>Saved ${esc(fmtDate(match.saved))}${match.phone?' · '+esc(match.phone):''}</span>${match.note?`<em>“${esc(match.note)}”</em>`:''}</div>`:''}
+  ${addrs.length>1?`<div class="cap" style="margin:8px 2px 6px">I found ${addrs.length} addresses. Pick one:</div><div class="stack">${addrs.map((a2,i)=>`<button type="button" class="found" style="width:100%;text-align:left;${i===sel?'box-shadow:0 0 0 2px var(--b500)':''}" data-act="pickaddr" data-i="${i}"><span>📍</span><span class="grow">${esc(a2)}</span></button>`).join('')}</div>`:''}
+  <div class="row" style="margin-top:10px;gap:8px"><input class="input grow" id="paddr" value="${esc(addr)}" aria-label="Address"><button class="btn secondary sm" data-act="checkaddr">Check</button></div>
+  <div id="pmap" class="pmap">${g?'':`<div class="tmsg">${GAPI_KEY?waveHtml('busy'):'<span class="cap">Map preview appears on the live site.</span>'}</div>`}</div>
+  ${g?`<div class="cap" style="margin:6px 2px 0">✅ Google found: ${esc(g.addr)}</div>`:''}
+  <div class="cap" style="margin:14px 2px 6px;font-weight:800;color:var(--ink)">Send to</div>
+  <div class="navbtns">${['waze','google','apple'].map(navBtn).join('')}</div>
+  ${match?`<button class="btn secondary block" style="margin-top:12px" data-act="profile" data-id="${match.id}">Open ${esc(match.name)}</button>`:`<button class="btn secondary block" style="margin-top:12px" data-act="custform">👤 Save as customer</button><div id="custform"></div>`}`);
+  if(GAPI_KEY&&!g)geocodePaste(addr);
+  else if(g)drawPin(g);
+}
+function custFormHtml(){
+  return `<form class="stack custform" data-form="savecustomer"><input class="input" name="name" placeholder="Customer or place name" aria-label="Name" required><input class="input" name="phone" type="tel" placeholder="Phone (optional)" aria-label="Phone"><input class="input" name="note" placeholder="Note, like gate code (optional)" aria-label="Note"><button class="btn primary block">Save to Customers</button></form>`;
+}
+async function drawPin(g){
+  try{await loadLeaflet()}catch(e){return}
+  const el=$('#pmap');if(!el||el.dataset.drawn)return;el.innerHTML='';el.dataset.drawn='1';
+  const m=L.map(el,{zoomControl:false,attributionControl:true,dragging:false,scrollWheelZoom:false}).setView([g.lat,g.lng],15);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  L.circleMarker([g.lat,g.lng],{radius:9,color:'#fff',weight:3,fillColor:'#EF4444',fillOpacity:1}).addTo(m);
+  setTimeout(()=>m.invalidateSize(),250);
 }
 let PASTE={text:'',addrs:[],sel:0};
 
@@ -456,12 +501,24 @@ function stopsScreen(){
   <div class="rows" style="margin-top:10px">${rows}</div>
   <p class="cap pad" style="margin-top:10px">Nav apps can’t add a stop to a running route. Tapping Stop here starts a fresh trip, and Roady keeps a Resume button for ${esc(lt?lt.name:'your original destination')}.</p>`;
 }
+/* Add stop: Google Maps takes a real stop on your current trip; Waze and Apple Maps links can't, so Roady
+   sends you to the stop and keeps a one-tap "Resume to …" for afterwards */
+function addStopLink(stop,app){
+  const lt=activeTrip();
+  if(app==='google'&&lt){
+    const dest=lt.addr&&lt.addr.trim()?lt.addr:[lt.name,lt.area].filter(Boolean).join(' ');
+    const wp=stop.lat!=null?`${stop.lat},${stop.lng}`:(stop.addr||stop.name);
+    const u=`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&waypoints=${encodeURIComponent(wp)}&travelmode=driving&dir_action=navigate${S.avoid?'&avoid=highways':''}`;
+    return `<a class="btn secondary sm grow" href="${esc(u)}" target="_blank" rel="noopener">＋ Add stop</a>`;
+  }
+  return `<a class="btn secondary sm grow" href="${esc(navUrl(app,stop))}" target="_blank" rel="noopener" data-stop="${esc(stop.name)}">＋ Add stop</a>`;
+}
 function goLinkStop(q,lt){
   return `<a class="pill go" href="${esc(searchUrl(S.nav,q))}" target="_blank" rel="noopener" data-stop="${esc(q)}">Stop here</a>`;
 }
 function resumeSheet(){
   const r=S.resume;if(!r)return;
-  sheet(`<div class="row" style="margin-bottom:12px"><span class="circle lg emoji">☕</span><div class="grow"><h2 class="h2">Heading to ${esc(r.stop)}</h2><div class="cap">Started as a fresh trip in ${NAVS[S.nav].name}</div></div></div>
+  sheet(`<div class="row" style="margin-bottom:12px"><span class="circle lg emoji">⛽</span><div class="grow"><h2 class="h2">Stop: ${esc(r.stop)}</h2><div class="cap">When you’re done, tap below to continue to ${esc(r.name)}.</div></div></div>
   ${goLink({name:r.name,addr:r.addr,area:r.area},'btn primary block','Resume to '+esc(r.name),{id:r.id})}<button class="btn secondary block" style="margin-top:10px" data-act="clearresume">Not now</button>`);
 }
 

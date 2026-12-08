@@ -420,6 +420,62 @@ label.lbl{display:block;font-size:13px;font-weight:600;color:var(--body);margin:
 .drive .duo{grid-template-columns:1fr;gap:14px}.drive .duobtn{min-height:110px}.drive .duobtn img{height:70px}.drive .duobtn .dl{font-size:30px;line-height:34px}
 .drive .bigmic.xl{width:104px;height:104px;margin-top:-52px}.drive .bbtn{font-size:16px}.drive .bbtn img{height:42px}
 .wxw .wxt b{white-space:normal;line-height:19px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+
+/* Home · Work · Favorites row */
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 12px 0}
+.tribtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:96px;padding:10px 4px;background:var(--surface);border-radius:20px;border:1px solid var(--line);box-shadow:0 4px 14px rgba(15,27,61,.07);color:var(--ink);text-align:center}
+.tribtn img{height:40px;width:auto;max-width:56px;object-fit:contain;margin-bottom:4px}
+.tribtn .dem{font-size:34px;line-height:40px}
+.tribtn .dl{font-size:17px;font-weight:800;line-height:20px}
+.tribtn small{font-size:12px;font-weight:600;color:var(--cap);line-height:14px}
+.tribtn:active{transform:scale(.97)}
+.drive .trio{gap:12px}.drive .tribtn{min-height:120px}.drive .tribtn img{height:52px}.drive .tribtn .dl{font-size:20px}
+
+/* weather bar across the top */
+.wxbar{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:36px;padding:max(4px,env(safe-area-inset-top)) 12px 4px;background:var(--surface);border-bottom:1px solid var(--line);color:var(--ink);font-size:14px;font-weight:700;line-height:1}
+.wxbar img{height:24px;width:auto}
+.wxbar b{font-size:16px;font-weight:900}
+.wxbar i{font-style:normal;color:var(--cap)}
+.wxbar .wxcity{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+/* traffic bar */
+.wx.tbar{justify-content:flex-start}
+.tbar .wxt{flex:1;min-width:0}
+.tbar .wxt b{white-space:normal}
+.tcheck{flex:none;background:#fff;color:#1D4ED8;font-weight:900;font-size:15px;border-radius:999px;padding:8px 16px;box-shadow:0 2px 6px rgba(15,27,61,.15)}
+
+/* cheapest gas list */
+.gasrow{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.gasrow+.gasrow{border-top:1px solid var(--div)}
+.gasmain{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;color:var(--ink)}
+.gasprice{flex:none;width:74px;text-align:center;font-size:21px;font-weight:900;color:var(--ink);background:var(--tint);border-radius:14px;padding:8px 0 6px;line-height:22px}
+.gasprice small{display:block;font-size:10px;font-weight:700;color:var(--cap);text-transform:uppercase;letter-spacing:.03em}
+.gasprice.best{background:#DCFCE7;color:#15803D}
+
+/* gas: fuel type buttons, headline, add stop */
+.fueltabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:5px}
+.fueltabs button{min-height:40px;border-radius:12px;font-weight:800;font-size:14px;color:var(--body)}
+.fueltabs button.on{background:var(--b500);color:#fff;box-shadow:0 4px 10px rgba(59,130,246,.35)}
+.fueltabs button[disabled]{opacity:.35}
+.gashead{font-size:15px;font-weight:700;color:var(--ink);padding:2px 4px}
+.gashead b{color:#15803D;font-weight:900}
+.gasrow{padding-bottom:4px}
+.gasacts{display:flex;gap:8px;padding:0 12px 12px 98px}
+.gasacts .btn{min-height:42px;border-radius:12px;font-size:15px}
+.gasrow:not(:first-child){border-top:1px solid var(--div)}
+.gasrow+.gasrow{border-top:0}
+.gasacts .btn{white-space:nowrap;padding:0 12px}
+
+/* paste an address */
+.pastebtn{display:flex;align-items:center;justify-content:center;gap:6px;width:calc(100% - 24px);margin:10px 12px 0;min-height:40px;border-radius:999px;background:var(--surface);border:1px dashed #9DB8E6;color:var(--b600);font-weight:800;font-size:15px}
+.pmap{height:150px;border-radius:16px;overflow:hidden;background:var(--tint);margin-top:10px;position:relative;z-index:0}
+.navbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.navbtn{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border-radius:16px;background:var(--surface);border:1px solid var(--line);color:var(--ink);font-weight:800;font-size:14px}
+.navbtn.def{box-shadow:0 0 0 2px var(--b500)}
+.custmatch{margin-top:10px;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:16px;padding:10px 14px;color:#065F46;font-size:16px}
+.custmatch span{display:block;font-size:13px;color:#047857;margin-top:2px}
+.custmatch em{display:block;font-size:13px;margin-top:4px}
+.custform{margin-top:10px}
 </style>
 </head>
 <body>
@@ -684,20 +740,26 @@ function visitCount(c){
   return trips+visits;
 }
 function tile(img,label,sub,attrs){return `<button class="tile" ${attrs}><img src="${img}" alt=""><span class="tl">${esc(label)}</span>${sub?`<span class="ts">${esc(sub)}</span>`:''}</button>`}
-function duoRow(){
+/* Home · Work · Favorites, three equal buttons under the Ask bar */
+function trioRow(){
   const art={'🏠':UI.home,'💼':UI.work};
-  return `<div class="duo">`+S.hot.slice(0,2).map(h=>{
-    const inner=`${art[h.emoji]?`<img src="${art[h.emoji]}" alt="">`:`<span class="emoji dem">${esc(h.emoji)}</span>`}<span class="dl">${esc(h.name)}${h.addr?'':'<small>Set address</small>'}</span>`;
-    return h.addr?goLink({name:h.name,addr:h.addr},'duobtn',inner,{}).replace('<a ','<a data-lp="1" '):`<button class="duobtn" data-lp="1" data-act="edithot" data-id="${h.id}">${inner}</button>`;
-  }).join('')+`</div>`;
+  const hot=S.hot.slice(0,2).map(h=>{
+    const inner=`${art[h.emoji]?`<img src="${art[h.emoji]}" alt="">`:`<span class="emoji dem">${esc(h.emoji)}</span>`}<span class="dl">${esc(h.name)}</span><small>${h.addr?'Tap to go':'Set address'}</small>`;
+    return h.addr?goLink({name:h.name,addr:h.addr},'tribtn',inner,{}).replace('<a ','<a data-lp="1" '):`<button class="tribtn" data-lp="1" data-act="edithot" data-id="${h.id}">${inner}</button>`;
+  }).join('');
+  return `<div class="trio">${hot}<button class="tribtn" data-act="tab" data-t="favs"><img src="${UI.fav}" alt=""><span class="dl">Favorites</span><small>${S.favs.length} saved</small></button></div>`;
 }
 let WX=null;
 const WMO=(c,day=1)=>c===0?(day?'Sunny':'Clear'):c<=2?'Partly Cloudy':c===3?'Cloudy':c<=48?'Foggy':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':'Storms';
 let WX_ERR=false;
 const commuteHot=()=>{const w=S.hot.find(h=>h.id==='w'&&h.addr),h=S.hot.find(h=>h.id==='h'&&h.addr);return (new Date().getHours()<12?w||h:h||w)||S.hot.find(x=>x.addr)||null};
-function wxBanner(){
+/* weather lives in a small pill on the header; the middle bar is just traffic */
+function wxPill(){
+  return `<button class="wxbar" data-act="wx" aria-label="Weather, tap to refresh"><img src="${UI.sun}" alt="">${WX?`<b>${WX.t}°</b><span>${esc(WX.desc)}</span><i>·</i><span class="wxcity">${esc(WX.city)}</span>`:`<span>${WX_ERR?'Weather unavailable · tap to retry':'Getting local weather…'}</span>`}</button>`;
+}
+function trafficBar(){
   const ch=commuteHot();
-  return `<div class="wx"><button class="wxw" data-act="wx" aria-label="Refresh weather"><img class="wxi" src="${UI.sun}" alt=""><span class="wxt"><b>${WX?esc(WX.city):'Local weather'}</b><span>${WX?`${WX.t}° and ${esc(WX.desc)}`:WX_ERR?'Tap to allow location':'Loading…'}</span></span></button><span class="wxdiv"></span><button class="wxr" data-act="traffichome" aria-label="Check traffic"><img class="wxc" src="${UI.cars}" alt=""><span class="wxt"><b>Traffic</b><span class="tchip">${ch?'To '+esc(ch.name):'Check'}</span></span>${ic('chev','wxchev')}</button></div>`;
+  return `<button class="wx tbar" data-act="traffichome"><img class="wxc" src="${UI.cars}" alt=""><span class="wxt"><b>Traffic delays &amp; closures</b><span>${ch?'Your drive to '+esc(ch.name):'Around you'}</span></span><span class="tcheck">Check</span></button>`;
 }
 const trafficMapUrl=(ll,app)=>app==='waze'?`https://waze.com/ul?ll=${ll}&zoom=12`:app==='apple'?`https://maps.apple.com/?ll=${ll}&z=12`:`https://www.google.com/maps/@?api=1&map_action=map&center=${ll}&zoom=12&layer=traffic`;
 const trafficBtn=(dest,cls='btn secondary grow sm',label='🚦 Check traffic')=>`<button class="${cls}" data-act="traffic" data-dest='${esc(JSON.stringify(dest))}'>${label}</button>`;
@@ -733,20 +795,23 @@ function trafficSheet(dest){
 }
 const fmtDur=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
 function homeScreen(){
-  const recent=RECENT_CATS.map(c=>{const n=visitCount(c);return tile(UI[c.k],c.label,n?`${n} visit${n>1?'s':''}`:'Nearby',`data-act="nearby" data-q="${esc(c.q)}" data-label="${esc(c.label)}"`)}).join('');
+  const recent=RECENT_CATS.map(c=>{const n=visitCount(c);return c.k==='gas'?tile(UI.gas,'Gas','Lowest','data-act="cheapgas"'):tile(UI[c.k],c.label,n?`${n} visit${n>1?'s':''}`:'Nearby',`data-act="nearby" data-q="${esc(c.q)}" data-label="${esc(c.label)}"`)}).join('');
   const mine=[[UI.fav,'Favorites','data-act="tab" data-t="favs"'],[UI.saved,'Saved Places','data-act="customize"'],[UI.routes,'My Routes','data-act="tab" data-t="trips"'],[UI.hotel,'Hotels','data-act="nearby" data-q="hotels" data-label="Hotels"'],[UI.travel,'Travel','data-act="planner"']].map(([i,l,a])=>tile(i,l,'',a)).join('');
-  return `<header class="hero"><img src="${UI.hero}" alt="Roady, your driving co-pilot"><button class="burger" data-act="drawer" aria-label="Menu">${ic('menu')}</button><div class="hfade"></div></header>
+  return `${wxPill()}<header class="hero"><img src="${UI.hero}" alt="Roady, your driving co-pilot"><button class="burger" data-act="drawer" aria-label="Menu">${ic('menu')}</button><div class="hfade"></div></header>
   <form class="askbar" data-form="ask"><div class="askl"><div class="askrow">${ic('search','asks')}<span class="vdiv"></span><input id="askq" name="q" autocomplete="off" enterkeyhint="go" placeholder="Ask Roady anything" aria-label="Ask Roady anything"></div>${waveHtml()}</div><button type="button" class="bigmic" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button></form>
-  ${duoRow()}${parkedCard()}${resumeCard()}
+  <button class="pastebtn" data-act="pasteclip">📋 Paste an address from a text</button>
+  ${trioRow()}${parkedCard()}${resumeCard()}
   <section class="panel rp"><div class="phead"><h2>Recent Places</h2><button class="see" data-act="tab" data-t="trips">See All ${ic('chev')}</button></div><div class="tiles">${recent}</div></section>
-  ${wxBanner()}
+  ${trafficBar()}
   <section class="panel mp"><div class="phead"><h2>My Places</h2><button class="see" data-act="tab" data-t="favs">See All ${ic('chev')}</button></div><div class="tiles">${mine}</div></section>`;
 }
 
 /* ---- burger menu (03) ---- */
+/* open the menu exactly over the burger button, wherever the header puts it */
+const menuPos=()=>{const b=document.querySelector('.hero .burger,.hdr .hbtn'),a=document.querySelector('#app');if(!b||!a)return'';const r=b.getBoundingClientRect(),o=a.getBoundingClientRect();return `top:${Math.round(r.top-o.top)}px;left:${Math.round(r.left-o.left)}px`};
 function drawerHtml(){
   const it=(img,label,act,sub)=>`<button class="mitem" role="menuitem" data-act="${act}"><img src="${img}" alt=""><span class="grow">${label}${sub?`<small>${sub}</small>`:''}</span>${ic('chev')}</button>`;
-  return `<div class="scrim soft" data-act="closesheet"></div><div class="menu" role="menu" aria-label="Menu"><button class="burger on" data-act="closesheet" aria-label="Close menu">${ic('menu')}</button><div class="mcard">${it(UI.gear,'Settings','gome')}${it(UI.car,'Drive Mode','menudrive',S.drive?'On · tap to turn off':'Bigger buttons for the road')}${it(UI.cal,'Plans','menuplans')}</div></div>`;
+  return `<div class="scrim soft" data-act="closesheet"></div><div class="menu" role="menu" aria-label="Menu" style="${menuPos()}"><button class="burger on" data-act="closesheet" aria-label="Close menu">${ic('menu')}</button><div class="mcard">${it(UI.gear,'Settings','gome')}${it(UI.car,'Drive Mode','menudrive',S.drive?'On · tap to turn off':'Bigger buttons for the road')}${it(UI.cal,'Plans','menuplans')}</div></div>`;
 }
 const TMPL={classic:'Classic',appgrid:'App Grid',minimal:'Minimal'};
 function openDrawer(){ASKOPEN=false;LAYER=drawerHtml();paintLayer()}
@@ -853,6 +918,16 @@ function cardHtml(c){
   if(c.k==='stops')return `<button class="btn primary block" data-act="stops" data-q="${esc(c.q)}">${ic('search')} Find ${esc(c.q)} along your route</button>`;
   if(c.k==='brief')return `<button class="btn primary block" data-act="brief" data-name="${esc(c.name)}" data-id="${c.id||''}">${ic('route')} Open the trip briefing</button>`;
   if(c.k==='paste')return `<button class="btn primary block" data-act="pastesheet">📋 Review pasted address</button>`;
+  if(c.k==='gaslist'){
+    const app=sessionNav||S.nav,fuel=S.fuel||'REGULAR_UNLEADED',label=(FUELS.find(f=>f[0]===fuel)||FUELS[0])[1];
+    const have=k=>c.rows.some(x=>x.prices[k]);
+    const tabs=`<div class="fueltabs">${FUELS.map(([k,l])=>`<button class="${k===fuel?'on':''}" data-act="gasfuel" data-k="${k}" ${have(k)?'':'disabled'}>${l}</button>`).join('')}</div>`;
+    const list=gasRank(c.rows,fuel,c.from);
+    if(!list.length)return tabs+`<div class="card empty">No stations nearby posted a ${label.toLowerCase()} price today.</div>`;
+    return tabs+`<div class="gashead">Lowest ${label.toLowerCase()} near you: <b>$${list[0].price.toFixed(2)}</b> at ${esc(list[0].name)}</div><div class="card flush gaslist">`+list.map((g,i)=>{const pj=esc(JSON.stringify((({raw,price,upd,...d})=>d)(g)));
+      return `<div class="gasrow"><button class="gasmain" data-act="showplace" data-place='${pj}'><span class="gasprice ${i===0?'best':''}">$${g.price.toFixed(2)}<small>${esc(label)}</small></span><span class="pinfo"><span class="pname">${esc(g.name)}</span><span class="pmeta">${g.mi!=null?g.mi+' mi away':''}${g.upd?' · updated '+agoStr(g.upd):''}</span><span class="paddr">${esc(g.area)}</span></span></button></div>
+      <div class="gasacts">${addStopLink(destOf(g),app)}${goLink(destOf(g),'btn primary sm grow','Go',{app})}</div>`}).join('')+`</div><p class="cap" style="margin:6px 4px 0">Prices are posted by stations through Google and can lag the pump.</p>`;
+  }
   if(c.k==='placelist'){
     const app=sessionNav||S.nav;
     return `<div class="pcards">`+c.places.map((raw,i)=>{
@@ -887,21 +962,47 @@ function findAddresses(text){
   }
   return [...new Set(out)];
 }
-function pasteSheet(text){
+/* paste an address from a text: confirm it on a map, send it to any nav app, save it as a customer */
+const normAddr=a=>String(a||'').toLowerCase().split(',')[0].replace(/[.#]/g,' ').replace(/\b(street)\b/g,'st').replace(/\b(avenue)\b/g,'ave').replace(/\b(road)\b/g,'rd').replace(/\b(drive)\b/g,'dr').replace(/\b(lane)\b/g,'ln').replace(/\b(court)\b/g,'ct').replace(/\b(boulevard)\b/g,'blvd').replace(/\b(north)\b/g,'n').replace(/\b(south)\b/g,'s').replace(/\b(east)\b/g,'e').replace(/\b(west)\b/g,'w').replace(/\s+/g,' ').trim();
+const savedAt=addr=>{const n=normAddr(addr);return n?S.favs.find(f=>f.addr&&normAddr(f.addr)===n):null};
+function pasteSheet(text,keepSel){
   const addrs=text?findAddresses(text):[];
-  const sel=cur().__sel||0;
-  let body=`<h2 class="h2">Paste an address</h2><p class="cap" style="margin:4px 0 12px">Roady pulls the address out of a text, email or web page.</p>
-  <textarea class="input" id="pastebox" placeholder="Paste text here…" aria-label="Pasted text">${esc(text||'')}</textarea>`;
-  if(text&&!addrs.length)body+=`<div class="found" style="margin-top:12px">🤔 I didn’t find a street address in that. Try pasting just the part with the number and street.</div>`;
-  if(!addrs.length)body+=`<button class="btn primary block" style="margin-top:12px" data-act="findaddr">Find the address</button>`;
-  if(addrs.length){
-    body+=`<div class="pastebox" style="margin-top:12px"><div class="faded">${esc(text.length>180?text.slice(0,180)+'…':text)}</div>${addrs.length>1?`<div class="cap" style="margin-bottom:8px">I found ${addrs.length} addresses. Pick one.</div>`:''}
-    <div class="stack">${addrs.map((a,i)=>`<button type="button" class="found" style="width:100%;text-align:left;${i===sel?'box-shadow:0 0 0 2px var(--b500)':''}" data-act="pickaddr" data-i="${i}"><span>📍</span><span class="grow">${esc(a)}${addrs.length===1?'<span class="cap" style="display:block;font-weight:400">Use this address?</span>':''}</span></button>`).join('')}</div>
-    <label class="lbl" style="margin-top:12px" for="paddr">Edit before using</label><input class="input" id="paddr" value="${esc(addrs[sel]||'')}">
-    <div class="row" style="margin-top:12px">${goLink({name:'Pasted address',addr:addrs[sel]||''},'btn primary grow','Go',{})}<button class="btn secondary grow" data-act="saveaddr">Save</button></div></div>`;
+  const sel=keepSel&&PASTE.text===text?PASTE.sel:0;
+  PASTE={text:text||'',addrs,sel,geo:keepSel&&PASTE.text===text?PASTE.geo:null,edit:keepSel&&PASTE.text===text?PASTE.edit:''};
+  if(!addrs.length){
+    sheet(`<h2 class="h2">📋 Paste an address</h2><p class="cap" style="margin:4px 0 12px;font-size:14px">Copy the text message, then tap Paste. Roady finds the address in it.</p>
+    <button class="btn primary block" data-act="pasteclip">📋 Paste from clipboard</button>
+    <textarea class="input" id="pastebox" style="margin-top:12px" placeholder="…or paste or type the message here" aria-label="Pasted text">${esc(text||'')}</textarea>
+    ${text?`<div class="found" style="margin-top:12px">🤔 I didn’t find a street address in that. Check the message has a house number and street.</div>`:''}
+    <button class="btn secondary block" style="margin-top:12px" data-act="findaddr">Find the address</button>`);
+    return;
   }
-  PASTE={text:text||'',addrs,sel};
-  sheet(body);
+  const addr=PASTE.edit||addrs[sel],g=PASTE.geo,app=sessionNav||S.nav;
+  const dest=g?{name:g.name||addr,addr:g.addr||addr,lat:g.lat,lng:g.lng}:{name:addr,addr};
+  const match=savedAt(addr)||(g&&savedAt(g.addr));
+  const navBtn=k=>goLink(match?destOf(match):dest,`navbtn ${k===app?'def':''}`,`${glyph(k,30)}<span>${NAVS[k].name}</span>`,{app:k,id:match?match.id:''});
+  sheet(`<div class="row between"><h2 class="h2">📍 Address found</h2><button class="iconbtn sm" data-act="closesheet" aria-label="Close">${ic('close')}</button></div>
+  ${match?`<div class="custmatch">👤 This is <b>${esc(match.name)}</b><span>Saved ${esc(fmtDate(match.saved))}${match.phone?' · '+esc(match.phone):''}</span>${match.note?`<em>“${esc(match.note)}”</em>`:''}</div>`:''}
+  ${addrs.length>1?`<div class="cap" style="margin:8px 2px 6px">I found ${addrs.length} addresses. Pick one:</div><div class="stack">${addrs.map((a2,i)=>`<button type="button" class="found" style="width:100%;text-align:left;${i===sel?'box-shadow:0 0 0 2px var(--b500)':''}" data-act="pickaddr" data-i="${i}"><span>📍</span><span class="grow">${esc(a2)}</span></button>`).join('')}</div>`:''}
+  <div class="row" style="margin-top:10px;gap:8px"><input class="input grow" id="paddr" value="${esc(addr)}" aria-label="Address"><button class="btn secondary sm" data-act="checkaddr">Check</button></div>
+  <div id="pmap" class="pmap">${g?'':`<div class="tmsg">${GAPI_KEY?waveHtml('busy'):'<span class="cap">Map preview appears on the live site.</span>'}</div>`}</div>
+  ${g?`<div class="cap" style="margin:6px 2px 0">✅ Google found: ${esc(g.addr)}</div>`:''}
+  <div class="cap" style="margin:14px 2px 6px;font-weight:800;color:var(--ink)">Send to</div>
+  <div class="navbtns">${['waze','google','apple'].map(navBtn).join('')}</div>
+  ${match?`<button class="btn secondary block" style="margin-top:12px" data-act="profile" data-id="${match.id}">Open ${esc(match.name)}</button>`:`<button class="btn secondary block" style="margin-top:12px" data-act="custform">👤 Save as customer</button><div id="custform"></div>`}`);
+  if(GAPI_KEY&&!g)geocodePaste(addr);
+  else if(g)drawPin(g);
+}
+function custFormHtml(){
+  return `<form class="stack custform" data-form="savecustomer"><input class="input" name="name" placeholder="Customer or place name" aria-label="Name" required><input class="input" name="phone" type="tel" placeholder="Phone (optional)" aria-label="Phone"><input class="input" name="note" placeholder="Note, like gate code (optional)" aria-label="Note"><button class="btn primary block">Save to Customers</button></form>`;
+}
+async function drawPin(g){
+  try{await loadLeaflet()}catch(e){return}
+  const el=$('#pmap');if(!el||el.dataset.drawn)return;el.innerHTML='';el.dataset.drawn='1';
+  const m=L.map(el,{zoomControl:false,attributionControl:true,dragging:false,scrollWheelZoom:false}).setView([g.lat,g.lng],15);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  L.circleMarker([g.lat,g.lng],{radius:9,color:'#fff',weight:3,fillColor:'#EF4444',fillOpacity:1}).addTo(m);
+  setTimeout(()=>m.invalidateSize(),250);
 }
 let PASTE={text:'',addrs:[],sel:0};
 
@@ -1044,12 +1145,24 @@ function stopsScreen(){
   <div class="rows" style="margin-top:10px">${rows}</div>
   <p class="cap pad" style="margin-top:10px">Nav apps can’t add a stop to a running route. Tapping Stop here starts a fresh trip, and Roady keeps a Resume button for ${esc(lt?lt.name:'your original destination')}.</p>`;
 }
+/* Add stop: Google Maps takes a real stop on your current trip; Waze and Apple Maps links can't, so Roady
+   sends you to the stop and keeps a one-tap "Resume to …" for afterwards */
+function addStopLink(stop,app){
+  const lt=activeTrip();
+  if(app==='google'&&lt){
+    const dest=lt.addr&&lt.addr.trim()?lt.addr:[lt.name,lt.area].filter(Boolean).join(' ');
+    const wp=stop.lat!=null?`${stop.lat},${stop.lng}`:(stop.addr||stop.name);
+    const u=`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&waypoints=${encodeURIComponent(wp)}&travelmode=driving&dir_action=navigate${S.avoid?'&avoid=highways':''}`;
+    return `<a class="btn secondary sm grow" href="${esc(u)}" target="_blank" rel="noopener">＋ Add stop</a>`;
+  }
+  return `<a class="btn secondary sm grow" href="${esc(navUrl(app,stop))}" target="_blank" rel="noopener" data-stop="${esc(stop.name)}">＋ Add stop</a>`;
+}
 function goLinkStop(q,lt){
   return `<a class="pill go" href="${esc(searchUrl(S.nav,q))}" target="_blank" rel="noopener" data-stop="${esc(q)}">Stop here</a>`;
 }
 function resumeSheet(){
   const r=S.resume;if(!r)return;
-  sheet(`<div class="row" style="margin-bottom:12px"><span class="circle lg emoji">☕</span><div class="grow"><h2 class="h2">Heading to ${esc(r.stop)}</h2><div class="cap">Started as a fresh trip in ${NAVS[S.nav].name}</div></div></div>
+  sheet(`<div class="row" style="margin-bottom:12px"><span class="circle lg emoji">⛽</span><div class="grow"><h2 class="h2">Stop: ${esc(r.stop)}</h2><div class="cap">When you’re done, tap below to continue to ${esc(r.name)}.</div></div></div>
   ${goLink({name:r.name,addr:r.addr,area:r.area},'btn primary block','Resume to '+esc(r.name),{id:r.id})}<button class="btn secondary block" style="margin-top:10px" data-act="clearresume">Not now</button>`);
 }
 
@@ -1372,6 +1485,57 @@ async function enrichFav(x){
   if(ph)ph.textContent=x.phone?'📞 '+x.phone:'No phone number listed.';
 }
 
+/* ---- cheapest gas: Google Places reports today's posted prices for many stations ---- */
+const money=m=>m?(+m.units||0)+(m.nanos||0)/1e9:null;
+const agoStr=iso=>{const h=Math.round((Date.now()-new Date(iso))/36e5);return h<1?'just now':h<24?h+' h ago':Math.round(h/24)+' d ago'};
+const FUELS=[['REGULAR_UNLEADED','Regular'],['MIDGRADE','Midgrade'],['PREMIUM','Premium'],['DIESEL','Diesel']];
+const fuelKey=q=>{q=String(q||'').toLowerCase();return /diesel/.test(q)?'DIESEL':/premium|super|high/.test(q)?'PREMIUM':/mid|plus/.test(q)?'MIDGRADE':/regular|unleaded/.test(q)?'REGULAR_UNLEADED':null};
+async function cheapGas(asked,reply,fuel){
+  if(fuel)S.fuel=fuel;if(!S.fuel)S.fuel='REGULAR_UNLEADED';
+  if(!ASKOPEN)openAsk();
+  if(asked){logSearch(asked);addMsg('u',asked)}
+  if(!GAPI_KEY){searchHandoff('gas station',reply);return}
+  const busy=addMsg('a','',[]);busy.busy=true;render();
+  const pos=await getPos()||(WX?{lat:WX.lat,lng:WX.lng}:null);
+  const done=()=>{const i=convo.indexOf(busy);if(i>=0)convo.splice(i,1)};
+  if(!pos){done();addMsg('a','I need your location to compare gas prices. Allow location for Roady and try again.');render();return}
+  try{
+    const r=await fetch('https://places.googleapis.com/v1/places:searchNearby',{method:'POST',
+      headers:{'Content-Type':'application/json','X-Goog-Api-Key':GAPI_KEY,'X-Goog-FieldMask':'places.id,places.displayName,places.shortFormattedAddress,places.formattedAddress,places.location,places.fuelOptions,places.regularOpeningHours.openNow,places.rating,places.userRatingCount,places.photos,places.primaryTypeDisplayName'},
+      body:JSON.stringify({includedTypes:['gas_station'],maxResultCount:20,rankPreference:'DISTANCE',locationRestriction:{circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:8047}}})}).then(x=>x.json());
+    done();
+    if(r.error)throw new Error(r.error.message);
+    const rows=(r.places||[]).map(p=>{const prices={};(p.fuelOptions&&p.fuelOptions.fuelPrices||[]).forEach(f=>{const v=money(f.price);if(v)prices[f.type]={price:v,upd:f.updateTime}});return{p,prices}}).filter(x=>Object.keys(x.prices).length);
+    if(!rows.length){searchHandoff('gas station','No stations near you have posted prices right now, so here are the closest ones.');render();return}
+    const best=gasRank(rows,S.fuel,pos)[0];
+    const label=(FUELS.find(f=>f[0]===S.fuel)||FUELS[0])[1].toLowerCase();
+    const msg=reply||(best?`Lowest ${label} near you is $${best.price.toFixed(2)} at ${best.name}.`:`Here’s the lowest gas near you.`);
+    LAST_PLACES=rows.map(x=>placeData(x.p,pos));
+    addMsg('a',msg,[{k:'gaslist',rows,from:pos}]);say(msg);save();render();
+  }catch(e){done();searchHandoff('gas station','Gas prices aren’t available right now, so here are stations near you.');render()}
+}
+/* stations that posted a price for this fuel, cheapest first (ties go to the closer one) */
+function gasRank(rows,fuel,from){
+  return rows.filter(x=>x.prices[fuel]).map(x=>{const d=placeData(x.p,from);return{...d,raw:x.p,price:x.prices[fuel].price,upd:x.prices[fuel].upd}}).sort((a,b)=>a.price-b.price||(a.mi??99)-(b.mi??99)).slice(0,5);
+}
+/* the trip you're on: the last one started in Roady within the past 6 hours */
+const activeTrip=()=>{const t=S.recents[0];return t&&Date.now()-new Date(t.t)<6*36e5?t:null};
+
+/* ---- pasted addresses: ask Google to confirm the spot ---- */
+async function geocodePaste(addr){
+  try{
+    const pos=LASTPOS||(WX?{lat:WX.lat,lng:WX.lng}:null);
+    const body={textQuery:addr,maxResultCount:1};
+    if(pos)body.locationBias={circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:50000}};
+    const r=await fetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':GAPI_KEY,'X-Goog-FieldMask':'places.formattedAddress,places.location,places.displayName'},body:JSON.stringify(body)}).then(x=>x.json());
+    const p=r.places&&r.places[0];
+    if(!p||(PASTE.edit||PASTE.addrs[PASTE.sel])!==addr)return;
+    PASTE.geo={addr:p.formattedAddress,lat:p.location.latitude,lng:p.location.longitude,name:''};
+    pasteSheet(PASTE.text,true);
+  }catch(e){const m=$('#pmap');if(m)m.innerHTML='<div class="tmsg cap">Couldn’t check this address on the map.</div>'}
+}
+function customersFolder(){let f=S.folders.find(x=>/^customers$/i.test(x.name));if(!f){f={id:uid(),name:'Customers',emoji:'👥',items:[]};S.folders.push(f)}return f}
+
 /* ---- Claude router: a Netlify function turns what you said into one app action ---- */
 let AI_OK=true;
 async function aiRoute(text){
@@ -1408,6 +1572,7 @@ async function runAI(o,text){
     if(k==='theme')return runIntent({type:'setting',k:'theme',v:v==='dark'?'dark':'light'},text);
     if(k==='drive'||k==='avoid')return runIntent({type:'setting',k,v:!/off|false|no|disable/.test(v)},text);
     break}
+  case'cheap_gas':return cheapGas('',reply,fuelKey(o.query));
   case'check_traffic':{
     const hs=S.hot.find(x=>x.id===o.slot&&x.addr),hc=commuteHot(),pr=o.result_index&&LAST_PLACES[o.result_index-1];
     const d=hs?{name:hs.name,addr:hs.addr}
@@ -1641,6 +1806,8 @@ const ACT={
     <button class="btn primary block">Save this place</button><div class="cap" style="text-align:center">${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}</div></form>`)},
   menudrive:()=>{S.drive=!S.drive;save();LAYER='';render();toast(S.drive?'Drive Mode is on. Bigger buttons, fewer distractions.':'Drive Mode is off.')},
   menuplans:()=>setTab('trips'),
+  cheapgas:()=>cheapGas('Lowest gas near me'),
+  gasfuel:el=>{S.fuel=el.dataset.k;save();paintLayer()},
   donelisten:()=>{finishListen()},
   drawer:()=>openDrawer(),
   closesheet:()=>closeSheet(),
@@ -1672,7 +1839,10 @@ const ACT={
   confirmdel:el=>{const id=el.dataset.id;S.favs=S.favs.filter(x=>x.id!==id);S.folders.forEach(f=>f.items=f.items.filter(x=>x!==id));S.shortcuts=S.shortcuts.filter(x=>x!==id);save();LAYER='';stack=[{s:'favs',p:{}}];tab='favs';render()},
   pastesheet:()=>pasteSheet(''),
   findaddr:()=>{const t=$('#pastebox');if(t)pasteSheet(t.value)},
-  pickaddr:el=>{cur().__sel=+el.dataset.i;pasteSheet(PASTE.text)},
+  pickaddr:el=>{PASTE.sel=+el.dataset.i;PASTE.geo=null;PASTE.edit='';pasteSheet(PASTE.text,true)},
+  checkaddr:()=>{const v=(($('#paddr')||{}).value||'').trim();if(!v)return;PASTE.edit=v;PASTE.geo=null;pasteSheet(PASTE.text,true)},
+  custform:el=>{const f=$('#custform');if(f){f.innerHTML=custFormHtml();el.remove();const n=f.querySelector('input');if(n)n.focus()}},
+  pasteclip:async()=>{let t='';try{t=await navigator.clipboard.readText()}catch(e){}pasteSheet((t||'').trim());if(!t)setTimeout(()=>{const b=$('#pastebox');if(b)b.focus()},50)},
   saveaddr:()=>{const a=($('#paddr')||{}).value||PASTE.addrs[PASTE.sel]||'';savePlaceSheet({addr:a,emoji:'📍',name:'',cat:'',area:''})},
   savepl:()=>{const p=ctx.place;if(p)savePlaceSheet({name:p.name,cat:p.cat,area:p.area,addr:p.addr,emoji:p.emoji||'📍'})},
   resultid:el=>{const x=fav(el.dataset.id);if(x)resultSheet(x)},
@@ -1762,7 +1932,7 @@ document.addEventListener('click',e=>{
     if(t){recordTrip(t);if(a.dataset.ch&&CH.make){S.nav=CH.app;save()}}
     setTimeout(()=>{if(!LAYER.includes('class="listen"')){LAYER=a.dataset.ch?'':LAYER;render()}},500);return}
   const s=e.target.closest('a[data-stop]');
-  if(s){const lt=lastTrip();if(lt){S.resume={stop:s.dataset.stop,name:lt.name,addr:lt.addr,area:lt.area,id:lt.id};save()}setTimeout(()=>{resumeSheet()},500);return}
+  if(s){const lt=activeTrip();if(lt&&lt.name!==s.dataset.stop){S.resume={stop:s.dataset.stop,name:lt.name,addr:lt.addr,area:lt.area,id:lt.id};save()}setTimeout(()=>{resumeSheet()},500);return}
   const el=e.target.closest('[data-act]');
   if(el&&ACT[el.dataset.act]){if(el.tagName==='A')return;ACT[el.dataset.act](el,e)}
 });
@@ -1786,6 +1956,10 @@ document.addEventListener('submit',e=>{
   case'savehot':{const h=S.hot.find(x=>x.id===f.dataset.id);if(h){Object.assign(h,{name:fd.name||h.name,emoji:fd.emoji||h.emoji,addr:fd.addr||'',mins:fd.mins||''});save();LAYER='';render()}break}
   case'markplace':{const x={id:uid(),name:(fd.name||'').trim()||'Marked '+fmtTime(today()),cat:'Marked place',emoji:fd.emoji||'📍',area:'',addr:'',lat:+f.dataset.lat,lng:+f.dataset.lng,note:(fd.note||'').trim(),aliases:[],saved:today(),visited:null,visits:[],usual:''};
     S.favs.push(x);moveTo(x.id,fd.folder||'');save();LAYER='';render();toast(`${x.name} saved to your places.`);break}
+  case'savecustomer':{
+    const g=PASTE.geo,addr=(g&&g.addr)||PASTE.edit||PASTE.addrs[PASTE.sel]||'';const name=(fd.name||'').trim();if(!name)break;
+    const x={id:uid(),name,cat:'Customer',emoji:'👤',area:'',addr,lat:g?g.lat:undefined,lng:g?g.lng:undefined,phone:(fd.phone||'').trim(),note:(fd.note||'').trim(),aliases:[],saved:today(),visited:null,visits:[],usual:''};
+    S.favs.push(x);customersFolder().items.push(x.id);save();toast(`${name} saved to Customers.`);pasteSheet(PASTE.text,true);break}
   case'parknote':if(S.parked){S.parked.note=(fd.note||'').trim();save()}LAYER='';render();break;
   }
 });
@@ -1832,8 +2006,18 @@ async function loadWx(tapped){
   if(!WX){WX_ERR=true;if(cur().s==='home')render();if(tapped)toast('Weather isn’t available right now.')}
   else if(tapped&&!WX.exact)toast('Showing weather for your area. Allow location for your exact spot.');
 }
+/* links like ?paste=<text message> or ?q=<question> open Roady with that text ready */
+function openFromLink(){
+  try{
+    const u=new URLSearchParams(location.search);
+    const pasted=['paste','text','title','url'].map(k=>u.get(k)).filter(Boolean).join(' ').trim(),q=(u.get('q')||'').trim();
+    if(!pasted&&!q)return;
+    history.replaceState(null,'',location.pathname);
+    if(pasted)pasteSheet(pasted);else handle(q);
+  }catch(e){}
+}
 async function boot(){
-  render();loadWx(false);
+  render();loadWx(false);openFromLink();
   if(window.claude&&claude.use){
     claude.use('sample').then(s=>{SAMPLE=s}).catch(()=>{});
     claude.use('tts').then(t=>{TTS=t}).catch(()=>{});

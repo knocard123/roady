@@ -400,3 +400,59 @@ label.lbl{display:block;font-size:13px;font-weight:600;color:var(--body);margin:
 .drive .duo{grid-template-columns:1fr;gap:14px}.drive .duobtn{min-height:110px}.drive .duobtn img{height:70px}.drive .duobtn .dl{font-size:30px;line-height:34px}
 .drive .bigmic.xl{width:104px;height:104px;margin-top:-52px}.drive .bbtn{font-size:16px}.drive .bbtn img{height:42px}
 .wxw .wxt b{white-space:normal;line-height:19px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+
+/* Home · Work · Favorites row */
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 12px 0}
+.tribtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:96px;padding:10px 4px;background:var(--surface);border-radius:20px;border:1px solid var(--line);box-shadow:0 4px 14px rgba(15,27,61,.07);color:var(--ink);text-align:center}
+.tribtn img{height:40px;width:auto;max-width:56px;object-fit:contain;margin-bottom:4px}
+.tribtn .dem{font-size:34px;line-height:40px}
+.tribtn .dl{font-size:17px;font-weight:800;line-height:20px}
+.tribtn small{font-size:12px;font-weight:600;color:var(--cap);line-height:14px}
+.tribtn:active{transform:scale(.97)}
+.drive .trio{gap:12px}.drive .tribtn{min-height:120px}.drive .tribtn img{height:52px}.drive .tribtn .dl{font-size:20px}
+
+/* weather bar across the top */
+.wxbar{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:36px;padding:max(4px,env(safe-area-inset-top)) 12px 4px;background:var(--surface);border-bottom:1px solid var(--line);color:var(--ink);font-size:14px;font-weight:700;line-height:1}
+.wxbar img{height:24px;width:auto}
+.wxbar b{font-size:16px;font-weight:900}
+.wxbar i{font-style:normal;color:var(--cap)}
+.wxbar .wxcity{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+/* traffic bar */
+.wx.tbar{justify-content:flex-start}
+.tbar .wxt{flex:1;min-width:0}
+.tbar .wxt b{white-space:normal}
+.tcheck{flex:none;background:#fff;color:#1D4ED8;font-weight:900;font-size:15px;border-radius:999px;padding:8px 16px;box-shadow:0 2px 6px rgba(15,27,61,.15)}
+
+/* cheapest gas list */
+.gasrow{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.gasrow+.gasrow{border-top:1px solid var(--div)}
+.gasmain{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;color:var(--ink)}
+.gasprice{flex:none;width:74px;text-align:center;font-size:21px;font-weight:900;color:var(--ink);background:var(--tint);border-radius:14px;padding:8px 0 6px;line-height:22px}
+.gasprice small{display:block;font-size:10px;font-weight:700;color:var(--cap);text-transform:uppercase;letter-spacing:.03em}
+.gasprice.best{background:#DCFCE7;color:#15803D}
+
+/* gas: fuel type buttons, headline, add stop */
+.fueltabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:5px}
+.fueltabs button{min-height:40px;border-radius:12px;font-weight:800;font-size:14px;color:var(--body)}
+.fueltabs button.on{background:var(--b500);color:#fff;box-shadow:0 4px 10px rgba(59,130,246,.35)}
+.fueltabs button[disabled]{opacity:.35}
+.gashead{font-size:15px;font-weight:700;color:var(--ink);padding:2px 4px}
+.gashead b{color:#15803D;font-weight:900}
+.gasrow{padding-bottom:4px}
+.gasacts{display:flex;gap:8px;padding:0 12px 12px 98px}
+.gasacts .btn{min-height:42px;border-radius:12px;font-size:15px}
+.gasrow:not(:first-child){border-top:1px solid var(--div)}
+.gasrow+.gasrow{border-top:0}
+.gasacts .btn{white-space:nowrap;padding:0 12px}
+
+/* paste an address */
+.pastebtn{display:flex;align-items:center;justify-content:center;gap:6px;width:calc(100% - 24px);margin:10px 12px 0;min-height:40px;border-radius:999px;background:var(--surface);border:1px dashed #9DB8E6;color:var(--b600);font-weight:800;font-size:15px}
+.pmap{height:150px;border-radius:16px;overflow:hidden;background:var(--tint);margin-top:10px;position:relative;z-index:0}
+.navbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.navbtn{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border-radius:16px;background:var(--surface);border:1px solid var(--line);color:var(--ink);font-weight:800;font-size:14px}
+.navbtn.def{box-shadow:0 0 0 2px var(--b500)}
+.custmatch{margin-top:10px;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:16px;padding:10px 14px;color:#065F46;font-size:16px}
+.custmatch span{display:block;font-size:13px;color:#047857;margin-top:2px}
+.custmatch em{display:block;font-size:13px;margin-top:4px}
+.custform{margin-top:10px}

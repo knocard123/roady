@@ -205,6 +205,57 @@ async function enrichFav(x){
   if(ph)ph.textContent=x.phone?'📞 '+x.phone:'No phone number listed.';
 }
 
+/* ---- cheapest gas: Google Places reports today's posted prices for many stations ---- */
+const money=m=>m?(+m.units||0)+(m.nanos||0)/1e9:null;
+const agoStr=iso=>{const h=Math.round((Date.now()-new Date(iso))/36e5);return h<1?'just now':h<24?h+' h ago':Math.round(h/24)+' d ago'};
+const FUELS=[['REGULAR_UNLEADED','Regular'],['MIDGRADE','Midgrade'],['PREMIUM','Premium'],['DIESEL','Diesel']];
+const fuelKey=q=>{q=String(q||'').toLowerCase();return /diesel/.test(q)?'DIESEL':/premium|super|high/.test(q)?'PREMIUM':/mid|plus/.test(q)?'MIDGRADE':/regular|unleaded/.test(q)?'REGULAR_UNLEADED':null};
+async function cheapGas(asked,reply,fuel){
+  if(fuel)S.fuel=fuel;if(!S.fuel)S.fuel='REGULAR_UNLEADED';
+  if(!ASKOPEN)openAsk();
+  if(asked){logSearch(asked);addMsg('u',asked)}
+  if(!GAPI_KEY){searchHandoff('gas station',reply);return}
+  const busy=addMsg('a','',[]);busy.busy=true;render();
+  const pos=await getPos()||(WX?{lat:WX.lat,lng:WX.lng}:null);
+  const done=()=>{const i=convo.indexOf(busy);if(i>=0)convo.splice(i,1)};
+  if(!pos){done();addMsg('a','I need your location to compare gas prices. Allow location for Roady and try again.');render();return}
+  try{
+    const r=await fetch('https://places.googleapis.com/v1/places:searchNearby',{method:'POST',
+      headers:{'Content-Type':'application/json','X-Goog-Api-Key':GAPI_KEY,'X-Goog-FieldMask':'places.id,places.displayName,places.shortFormattedAddress,places.formattedAddress,places.location,places.fuelOptions,places.regularOpeningHours.openNow,places.rating,places.userRatingCount,places.photos,places.primaryTypeDisplayName'},
+      body:JSON.stringify({includedTypes:['gas_station'],maxResultCount:20,rankPreference:'DISTANCE',locationRestriction:{circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:8047}}})}).then(x=>x.json());
+    done();
+    if(r.error)throw new Error(r.error.message);
+    const rows=(r.places||[]).map(p=>{const prices={};(p.fuelOptions&&p.fuelOptions.fuelPrices||[]).forEach(f=>{const v=money(f.price);if(v)prices[f.type]={price:v,upd:f.updateTime}});return{p,prices}}).filter(x=>Object.keys(x.prices).length);
+    if(!rows.length){searchHandoff('gas station','No stations near you have posted prices right now, so here are the closest ones.');render();return}
+    const best=gasRank(rows,S.fuel,pos)[0];
+    const label=(FUELS.find(f=>f[0]===S.fuel)||FUELS[0])[1].toLowerCase();
+    const msg=reply||(best?`Lowest ${label} near you is $${best.price.toFixed(2)} at ${best.name}.`:`Here’s the lowest gas near you.`);
+    LAST_PLACES=rows.map(x=>placeData(x.p,pos));
+    addMsg('a',msg,[{k:'gaslist',rows,from:pos}]);say(msg);save();render();
+  }catch(e){done();searchHandoff('gas station','Gas prices aren’t available right now, so here are stations near you.');render()}
+}
+/* stations that posted a price for this fuel, cheapest first (ties go to the closer one) */
+function gasRank(rows,fuel,from){
+  return rows.filter(x=>x.prices[fuel]).map(x=>{const d=placeData(x.p,from);return{...d,raw:x.p,price:x.prices[fuel].price,upd:x.prices[fuel].upd}}).sort((a,b)=>a.price-b.price||(a.mi??99)-(b.mi??99)).slice(0,5);
+}
+/* the trip you're on: the last one started in Roady within the past 6 hours */
+const activeTrip=()=>{const t=S.recents[0];return t&&Date.now()-new Date(t.t)<6*36e5?t:null};
+
+/* ---- pasted addresses: ask Google to confirm the spot ---- */
+async function geocodePaste(addr){
+  try{
+    const pos=LASTPOS||(WX?{lat:WX.lat,lng:WX.lng}:null);
+    const body={textQuery:addr,maxResultCount:1};
+    if(pos)body.locationBias={circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:50000}};
+    const r=await fetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':GAPI_KEY,'X-Goog-FieldMask':'places.formattedAddress,places.location,places.displayName'},body:JSON.stringify(body)}).then(x=>x.json());
+    const p=r.places&&r.places[0];
+    if(!p||(PASTE.edit||PASTE.addrs[PASTE.sel])!==addr)return;
+    PASTE.geo={addr:p.formattedAddress,lat:p.location.latitude,lng:p.location.longitude,name:''};
+    pasteSheet(PASTE.text,true);
+  }catch(e){const m=$('#pmap');if(m)m.innerHTML='<div class="tmsg cap">Couldn’t check this address on the map.</div>'}
+}
+function customersFolder(){let f=S.folders.find(x=>/^customers$/i.test(x.name));if(!f){f={id:uid(),name:'Customers',emoji:'👥',items:[]};S.folders.push(f)}return f}
+
 /* ---- Claude router: a Netlify function turns what you said into one app action ---- */
 let AI_OK=true;
 async function aiRoute(text){
@@ -241,6 +292,7 @@ async function runAI(o,text){
     if(k==='theme')return runIntent({type:'setting',k:'theme',v:v==='dark'?'dark':'light'},text);
     if(k==='drive'||k==='avoid')return runIntent({type:'setting',k,v:!/off|false|no|disable/.test(v)},text);
     break}
+  case'cheap_gas':return cheapGas('',reply,fuelKey(o.query));
   case'check_traffic':{
     const hs=S.hot.find(x=>x.id===o.slot&&x.addr),hc=commuteHot(),pr=o.result_index&&LAST_PLACES[o.result_index-1];
     const d=hs?{name:hs.name,addr:hs.addr}
@@ -474,6 +526,8 @@ const ACT={
     <button class="btn primary block">Save this place</button><div class="cap" style="text-align:center">${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}</div></form>`)},
   menudrive:()=>{S.drive=!S.drive;save();LAYER='';render();toast(S.drive?'Drive Mode is on. Bigger buttons, fewer distractions.':'Drive Mode is off.')},
   menuplans:()=>setTab('trips'),
+  cheapgas:()=>cheapGas('Lowest gas near me'),
+  gasfuel:el=>{S.fuel=el.dataset.k;save();paintLayer()},
   donelisten:()=>{finishListen()},
   drawer:()=>openDrawer(),
   closesheet:()=>closeSheet(),
@@ -505,7 +559,10 @@ const ACT={
   confirmdel:el=>{const id=el.dataset.id;S.favs=S.favs.filter(x=>x.id!==id);S.folders.forEach(f=>f.items=f.items.filter(x=>x!==id));S.shortcuts=S.shortcuts.filter(x=>x!==id);save();LAYER='';stack=[{s:'favs',p:{}}];tab='favs';render()},
   pastesheet:()=>pasteSheet(''),
   findaddr:()=>{const t=$('#pastebox');if(t)pasteSheet(t.value)},
-  pickaddr:el=>{cur().__sel=+el.dataset.i;pasteSheet(PASTE.text)},
+  pickaddr:el=>{PASTE.sel=+el.dataset.i;PASTE.geo=null;PASTE.edit='';pasteSheet(PASTE.text,true)},
+  checkaddr:()=>{const v=(($('#paddr')||{}).value||'').trim();if(!v)return;PASTE.edit=v;PASTE.geo=null;pasteSheet(PASTE.text,true)},
+  custform:el=>{const f=$('#custform');if(f){f.innerHTML=custFormHtml();el.remove();const n=f.querySelector('input');if(n)n.focus()}},
+  pasteclip:async()=>{let t='';try{t=await navigator.clipboard.readText()}catch(e){}pasteSheet((t||'').trim());if(!t)setTimeout(()=>{const b=$('#pastebox');if(b)b.focus()},50)},
   saveaddr:()=>{const a=($('#paddr')||{}).value||PASTE.addrs[PASTE.sel]||'';savePlaceSheet({addr:a,emoji:'📍',name:'',cat:'',area:''})},
   savepl:()=>{const p=ctx.place;if(p)savePlaceSheet({name:p.name,cat:p.cat,area:p.area,addr:p.addr,emoji:p.emoji||'📍'})},
   resultid:el=>{const x=fav(el.dataset.id);if(x)resultSheet(x)},
@@ -595,7 +652,7 @@ document.addEventListener('click',e=>{
     if(t){recordTrip(t);if(a.dataset.ch&&CH.make){S.nav=CH.app;save()}}
     setTimeout(()=>{if(!LAYER.includes('class="listen"')){LAYER=a.dataset.ch?'':LAYER;render()}},500);return}
   const s=e.target.closest('a[data-stop]');
-  if(s){const lt=lastTrip();if(lt){S.resume={stop:s.dataset.stop,name:lt.name,addr:lt.addr,area:lt.area,id:lt.id};save()}setTimeout(()=>{resumeSheet()},500);return}
+  if(s){const lt=activeTrip();if(lt&&lt.name!==s.dataset.stop){S.resume={stop:s.dataset.stop,name:lt.name,addr:lt.addr,area:lt.area,id:lt.id};save()}setTimeout(()=>{resumeSheet()},500);return}
   const el=e.target.closest('[data-act]');
   if(el&&ACT[el.dataset.act]){if(el.tagName==='A')return;ACT[el.dataset.act](el,e)}
 });
@@ -619,6 +676,10 @@ document.addEventListener('submit',e=>{
   case'savehot':{const h=S.hot.find(x=>x.id===f.dataset.id);if(h){Object.assign(h,{name:fd.name||h.name,emoji:fd.emoji||h.emoji,addr:fd.addr||'',mins:fd.mins||''});save();LAYER='';render()}break}
   case'markplace':{const x={id:uid(),name:(fd.name||'').trim()||'Marked '+fmtTime(today()),cat:'Marked place',emoji:fd.emoji||'📍',area:'',addr:'',lat:+f.dataset.lat,lng:+f.dataset.lng,note:(fd.note||'').trim(),aliases:[],saved:today(),visited:null,visits:[],usual:''};
     S.favs.push(x);moveTo(x.id,fd.folder||'');save();LAYER='';render();toast(`${x.name} saved to your places.`);break}
+  case'savecustomer':{
+    const g=PASTE.geo,addr=(g&&g.addr)||PASTE.edit||PASTE.addrs[PASTE.sel]||'';const name=(fd.name||'').trim();if(!name)break;
+    const x={id:uid(),name,cat:'Customer',emoji:'👤',area:'',addr,lat:g?g.lat:undefined,lng:g?g.lng:undefined,phone:(fd.phone||'').trim(),note:(fd.note||'').trim(),aliases:[],saved:today(),visited:null,visits:[],usual:''};
+    S.favs.push(x);customersFolder().items.push(x.id);save();toast(`${name} saved to Customers.`);pasteSheet(PASTE.text,true);break}
   case'parknote':if(S.parked){S.parked.note=(fd.note||'').trim();save()}LAYER='';render();break;
   }
 });
@@ -665,8 +726,18 @@ async function loadWx(tapped){
   if(!WX){WX_ERR=true;if(cur().s==='home')render();if(tapped)toast('Weather isn’t available right now.')}
   else if(tapped&&!WX.exact)toast('Showing weather for your area. Allow location for your exact spot.');
 }
+/* links like ?paste=<text message> or ?q=<question> open Roady with that text ready */
+function openFromLink(){
+  try{
+    const u=new URLSearchParams(location.search);
+    const pasted=['paste','text','title','url'].map(k=>u.get(k)).filter(Boolean).join(' ').trim(),q=(u.get('q')||'').trim();
+    if(!pasted&&!q)return;
+    history.replaceState(null,'',location.pathname);
+    if(pasted)pasteSheet(pasted);else handle(q);
+  }catch(e){}
+}
 async function boot(){
-  render();loadWx(false);
+  render();loadWx(false);openFromLink();
   if(window.claude&&claude.use){
     claude.use('sample').then(s=>{SAMPLE=s}).catch(()=>{});
     claude.use('tts').then(t=>{TTS=t}).catch(()=>{});

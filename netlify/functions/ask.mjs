@@ -14,6 +14,7 @@ Actions:
 - set_address: set the address of Home, Work or Kids. Put the id in "slot" and the address, with its original capitalization, in "address".
 - save_place: save a place to favorites. Use "result_index" for a place from the last results, or 0 for the place currently on screen.
 - setting: change a setting. "setting_key" is nav, theme, drive or avoid; "setting_value" is waze/google/apple, dark/light, or on/off.
+- cheap_gas: they want the cheapest or lowest-priced gas nearby ("where's the cheapest gas", "lowest diesel near me"). Put the fuel type in "query": regular, midgrade, premium or diesel (empty if they didn't say).
 - check_traffic: they want to know about traffic or how long the drive is ("how's traffic to work", "any traffic on the way to Costco"). Say where using "slot", "place_id", "result_index", "address" or "query"; leave them all empty to mean the place on screen or their usual commute.
 - park: they just parked. find_car: they want to get back to their car.
 - answer: anything else. Answer briefly from general knowledge.
@@ -29,7 +30,7 @@ const SCHEMA = {
   additionalProperties: false,
   required: ["action", "reply", "query", "place_id", "slot", "address", "result_index", "navigate", "app", "setting_key", "setting_value"],
   properties: {
-    action: { type: "string", enum: ["search_places", "open_saved", "navigate_saved", "navigate_hot", "navigate_address", "pick_result", "set_address", "save_place", "setting", "check_traffic", "park", "find_car", "answer"] },
+    action: { type: "string", enum: ["search_places", "open_saved", "navigate_saved", "navigate_hot", "navigate_address", "pick_result", "set_address", "save_place", "setting", "cheap_gas", "check_traffic", "park", "find_car", "answer"] },
     reply: { type: "string" },
     query: { type: "string" },
     place_id: { type: "string" },
