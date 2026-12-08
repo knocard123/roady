@@ -23,6 +23,7 @@ jobs:
         run: npm install -g netlify-cli
 
       - name: Deploy to Netlify
-        run: netlify deploy --dir=. --site=63252182-d340-483d-92b1-10ce22bf3d99 --prod --message="${{ github.event.head_commit.message }}"
+        run: netlify deploy --dir=. --prod
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: 63252182-d340-483d-92b1-10ce22bf3d99
