@@ -3,8 +3,6 @@ name: Deploy to Netlify
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
 
 jobs:
   deploy:
@@ -21,27 +19,10 @@ jobs:
       - name: Build index.html
         run: python3 build.py
 
-      - name: Deploy to Netlify (preview)
-        if: github.event_name == 'pull_request'
-        uses: nwtgck/actions-netlify@v3
-        with:
-          publish-dir: '.'
-          netlify-config-path: './netlify.toml'
-          production-deploy: false
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          deploy-message: 'PR preview — ${{ github.head_ref }}'
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: 63252182-d340-483d-92b1-10ce22bf3d99
+      - name: Install Netlify CLI
+        run: npm install -g netlify-cli
 
-      - name: Deploy to Netlify (production)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: nwtgck/actions-netlify@v3
-        with:
-          publish-dir: '.'
-          production-deploy: true
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          deploy-message: '${{ github.event.head_commit.message }}'
+      - name: Deploy to Netlify
+        run: netlify deploy --dir=. --site=63252182-d340-483d-92b1-10ce22bf3d99 --prod --message="${{ github.event.head_commit.message }}"
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: 63252182-d340-483d-92b1-10ce22bf3d99
