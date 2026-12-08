@@ -2,7 +2,7 @@
 **Date:** December 8, 2026  
 **Owner:** Rob Pickering, ThirdShift Technologies  
 **Artifact (live preview):** https://claude.ai/artifact/UP31vcjeLhn2Jo7BL8AVyT  
-**Netlify site:** https://roadyai.netlify.app  
+**Live site:** https://roadymaps.getaiautomated.com (Netlify project roadymaps in QR Team; old copy: https://roadyai.netlify.app)  
 **Netlify dashboard:** https://app.netlify.com/projects/roadyai  
 
 ---
