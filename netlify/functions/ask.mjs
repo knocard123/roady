@@ -49,7 +49,7 @@ const json = (body, status = 200) =>
 const clip = (v, n) => String(v ?? "").slice(0, n);
 
 // The endpoint spends the owner's Anthropic credit, so only the Roady site (and its deploy previews) may call it.
-const ALLOWED_ORIGIN = /^https:\/\/(([a-z0-9-]+--)?roadyai\.netlify\.app|roadyapp\.getaiautomated\.com)$/;
+const ALLOWED_ORIGIN = /^https:\/\/(([a-z0-9-]+--)?roady(ai|app)\.netlify\.app|roadyapp\.getaiautomated\.com)$/;
 
 export default async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
