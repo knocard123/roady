@@ -1,0 +1,15 @@
+import base64,urllib.parse,os
+d='/home/claude/roady/'
+svg=open(d+'icon.svg').read().replace('\n','')
+uri='data:image/svg+xml,'+urllib.parse.quote(svg,safe="/:=' ()")
+head=open(d+'src/head.html').read().replace('%%ICON_URI%%',uri.replace("'","%27"))
+css=open(d+'src/style.css').read()
+js=''.join(open(d+'src/'+f).read()+'\n' for f in ['js1.js','js2.js','js3.js'])
+html=head+'<style>\n'+css+'</style>\n'+open(d+'src/body.html').read()+'<script>\n'+js+'\nboot();\n</script>\n</body>\n</html>\n'
+import base64
+def b64(p,m): return 'data:'+m+';base64,'+base64.b64encode(open(d+p,'rb').read()).decode()
+js=js.replace('%%HDR%%',b64('assets/header.jpg','image/jpeg'))
+for n in ['home','work','kids']: js=js.replace('%%'+n+'%%',b64('assets/'+n+'.png','image/png'))
+html=head+'<style>\n'+css+'</style>\n'+open(d+'src/body.html').read()+'<script>\n'+js+'\nboot();\n</script>\n</body>\n</html>\n'
+open(d+'index.html','w').write(html)
+print(len(html))

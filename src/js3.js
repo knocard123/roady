@@ -1,0 +1,410 @@
+/* ===== Intent, actions, events, boot ===== */
+let SAMPLE=null,DICT=null,TTS=null,SR=null,LT={text:'',partial:'',target:''};
+const say=t=>{if(S.voiceOn&&TTS){try{TTS.speak(t).catch(()=>{})}catch(e){}}};
+const NAVRE=/(waze|google maps|apple maps|google|apple)/;
+const appKey=s=>/waze/.test(s)?'waze':/apple/.test(s)?'apple':'google';
+function addMsg(r,t,cards){const m={r,t,cards:cards||[]};convo.push(m);if(cur().s==='chat')render();return m}
+
+/* ---- finding places in My Places ---- */
+const STOPW=new Set('the a an to me take go navigate navigation directions drive that place spot in near my our please using with on at and of for is it do they what time when does open close closes closing until tonight today up im i want need lets let us get bring head there here then like liked'.split(' '));
+const toks=s=>String(s||'').toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w&&!STOPW.has(w));
+function scorePlace(x,tk,raw){
+  const nm=new Set(toks(x.name)),al=new Set(toks((x.aliases||[]).join(' '))),ot=new Set(toks([x.cat,x.area,x.note].join(' ')));
+  let s=0;const hit=[];
+  for(const w of tk){const st=w.replace(/s$/,'');
+    if(nm.has(w)||nm.has(st)){s+=3;hit.push(w)}else if(al.has(w)||al.has(st)){s+=2;hit.push(w)}else if(ot.has(w)||ot.has(st)){s+=1;hit.push(w)}}
+  const rl=raw.toLowerCase().replace(/[’]/g,"'");
+  for(const a of x.aliases||[]){if(a.length>3&&rl.includes(a.toLowerCase()))s+=4}
+  return {x,s,hit};
+}
+function findPlaces(text){
+  const tk=toks(text);if(!tk.length)return[];
+  return S.favs.map(x=>scorePlace(x,tk,text)).filter(r=>r.s>0).sort((a,b)=>b.s-a.s);
+}
+function pickHot(text){
+  const l=toks(text);
+  return S.hot.find(h=>{const n=toks(h.name);return n.length&&n.every(w=>l.includes(w))})||(l.includes('kid')?S.hot.find(h=>/kid/i.test(h.name)):null)||null;
+}
+
+/* ---- local intent parsing (fast, works without Claude) ---- */
+function localIntent(raw){
+  const t=raw.trim(),l=t.toLowerCase().replace(/[’]/g,"'");
+  let m;
+  if((m=l.match(/\b(make|set|change)\b.*\b(waze|google maps|apple maps)\b.*\b(default|preferred|main)/)))return{type:'setting',k:'nav',v:appKey(m[2])};
+  if(/\b(turn on|enable|start|use|switch to|activate)\b.*drive mode|^drive mode( on)?$/.test(l))return{type:'setting',k:'drive',v:true};
+  if(/\b(turn off|disable|exit|stop|leave)\b.*drive mode|drive mode off/.test(l))return{type:'setting',k:'drive',v:false};
+  if(/\b(dark mode|night mode)\b/.test(l))return{type:'setting',k:'theme',v:/\b(off|disable)\b/.test(l)?'light':'dark'};
+  if(/\blight mode\b|\bday mode\b/.test(l))return{type:'setting',k:'theme',v:'light'};
+  if((m=l.match(/\b(app grid|classic|minimal)\b/))&&/template|layout|use the|switch/.test(l))return{type:'setting',k:'template',v:m[1].replace(' ','')};
+  if(/avoid highways/.test(l))return{type:'setting',k:'avoid',v:!/\b(off|stop|don't|do not|disable)\b/.test(l)};
+  if(/\b(i parked|i'm parked|im parked|parked here|park here|save my parking|remember where i parked)\b/.test(l))return{type:'park'};
+  if(/\b(back to my car|find my car|where('s| is) my car|where did i park|take me to my car)\b/.test(l))return{type:'backcar'};
+  const addrs=findAddresses(t);
+  if(addrs.length&&(t.length>48||addrs.length>1))return{type:'paste',text:t};
+  let app=null;const ov=l.match(/\b(?:using|in|with|via|on)\s+(waze|google maps|apple maps)\b/);
+  if(ov){app=appKey(ov[1])}
+  const clean=t.replace(/\b(?:using|in|with|via|on)\s+(waze|google maps|apple maps)\b/i,'').replace(/\s+there\b/i,'').trim();
+  if(/\b(briefing|brief me|when should i leave|what time should i leave)\b/.test(l))return{type:'brief',text:clean};
+  if(/(find|nearest|closest|get me|show me|any)\b.*\b(near me|nearby|ahead|along|on my route|next exit)|^(gas|coffee|food|restrooms?)\s+near me/.test(l)){
+    let q=clean.replace(/\b(please|find|me|a|an|the|nearest|closest|near me|nearby|ahead|along (the )?route|on my route|get|show|any|next exit)\b/gi,' ').replace(/\s+/g,' ').trim();
+    return{type:'stops',q:q?q.replace(/\b\w/g,c=>c.toUpperCase()):'Gas'}}
+  const navVerb=/\b(take me|go to|navigate|directions|drive me|head to|get me to|bring me|let's go|lets go|route to)\b/.test(l)||(!!app&&/\b(there|to)\b/.test(l));
+  if(/\b(book|reserve|reservation|table for)\b/.test(l))return{type:'book',text:clean};
+  if(/\b(order|takeout|take out|pickup order|usual)\b/.test(l)&&!navVerb)return{type:'order',text:clean};
+  const info=/\b(open|close|closes|closing|hours|what time|until when|how late)\b/.test(l)&&!/\btake me\b/.test(l);
+  if(addrs.length&&!info)return{type:'navaddr',addr:addrs[0],app};
+  if(info){
+    const hits=findPlaces(clean);const known=hits.length&&hits[0].s>=3?hits[0].x:null;
+    return{type:'info',place:known||ctx.place,text:clean}}
+  const hot=pickHot(clean),hits=findPlaces(clean);
+  const top=hits[0],sec=hits[1];
+  if(hot&&(!top||top.s<4))return{type:'nav',dest:{name:hot.name,addr:hot.addr,area:''},emoji:hot.emoji,hot,app,navVerb:true};
+  if(top&&top.s>=3){
+    if(sec&&sec.s>=3&&sec.s>=top.s*.8&&!/pizza|ice cream/.test(l)){return{type:'ambig',ids:hits.filter(h=>h.s>=top.s*.8).map(h=>h.x.id),q:toks(clean).join(' '),navVerb,app}}
+    return{type:navVerb?'nav':'open',place:top.x,app,navVerb,inferred:top.s>=5&&!new RegExp(top.x.name.split(' ')[0].toLowerCase()).test(l)};
+  }
+  return null;
+}
+
+async function claudeIntent(text){
+  if(!SAMPLE)return null;
+  const list=S.favs.map(x=>`${x.id}|${x.name}|${x.cat}|${x.area}|${x.note}|${(x.aliases||[]).join('/')}`).join('\n');
+  const prompt=`You route a driver's request inside a navigation companion called Roady. Saved places (id|name|category|area|note|aliases):\n${list}\nActive place: ${ctx.place?ctx.place.name:'none'}\nRequest: "${text}"\nDecide. Reply as JSON only: {"intent":"navigate"|"find"|"stops"|"info"|"chat","placeId":string|null,"place":string|null,"app":"waze"|"google"|"apple"|null,"stopQuery":string|null,"reply":string}.\nRules: navigate only if the driver clearly wants directions; match placeId only when sure, otherwise null. "info" and "chat" replies are one or two sentences from general knowledge, and must never state opening hours, prices, ratings or phone numbers (say you can't check live data). Never invent a place that is not saved: for an unsaved place put its name in "place".`;
+  try{return await SAMPLE.json(prompt,{modelTier:'quick',cache:false})}catch(e){return null}
+}
+function mapClaude(c){
+  if(!c)return null;
+  const p=c.placeId?fav(c.placeId):null;
+  if(c.intent==='stops'&&c.stopQuery)return{type:'stops',q:c.stopQuery};
+  if(c.intent==='navigate'){if(p)return{type:'nav',place:p,app:c.app,navVerb:true};if(c.place)return{type:'nav',dest:{name:c.place,addr:'',area:''},app:c.app,navVerb:true}}
+  if(c.intent==='find'&&p)return{type:'open',place:p,app:c.app};
+  if(c.reply)return{type:'say',text:c.reply};
+  return null;
+}
+
+/* ---- run an intent ---- */
+async function handle(text){
+  if(cur().s!=='chat'){tab='search';stack=[{s:'chat',p:{}}]}
+  LAYER='';
+  addMsg('u',text);
+  let a=localIntent(text);
+  if(!a&&SAMPLE){const b=addMsg('a','',[]);b.busy=true;render();a=mapClaude(await claudeIntent(text));convo.splice(convo.indexOf(b),1)}
+  if(!a){const nm=text.replace(/^(take me to|go to|navigate to|directions to|find|search for)\s+/i,'').replace(/[?.!]+$/,'').trim();a={type:/\b(take me|go to|navigate|directions)\b/i.test(text)?'nav':'open',dest:{name:nm.replace(/\b\w/g,c=>c.toUpperCase()),addr:'',area:''},adhoc:true,navVerb:/\b(take me|go to|navigate|directions)\b/i.test(text)}}
+  await runIntent(a,text);
+}
+function appFor(a){return a.app||S.nav}
+async function runIntent(a,text){
+  switch(a.type){
+  case'setting':{
+    if(a.k==='nav'){S.nav=a.v;addMsg('a',`Done. ${NAVS[a.v].name} is now your default.`)}
+    if(a.k==='drive'){S.drive=a.v;addMsg('a',a.v?'Drive Mode is on.':'Drive Mode is off.')}
+    if(a.k==='theme'){S.theme=a.v;addMsg('a',a.v==='dark'?'Dark Mode is on.':'Light mode is on.')}
+    if(a.k==='template'){S.template=a.v;addMsg('a',`Switched to the ${TMPL[a.v]} template.`)}
+    if(a.k==='avoid'){S.avoid=a.v;addMsg('a',`Avoid highways is ${a.v?'on. Google Maps honors it fully, Waze and Apple Maps only partly.':'off.'}`)}
+    save();render();say(convo[convo.length-1].t);break}
+  case'park':return doPark();
+  case'backcar':{
+    const p=S.parked;
+    if(p&&p.lat!=null){addMsg('a','Starting a walk back to your car.');go('handoff',{dest:{name:'My parked car',lat:p.lat,lng:p.lng},app:S.nav,walk:true,note:'Walking directions'})}
+    else if(p)addMsg('a',`You parked at ${fmtTime(p.t)}${p.note?` (${p.note})`:''}. I couldn’t capture GPS here, so I can’t navigate to the spot.`);
+    else addMsg('a','I don’t have a parked car saved. Say “I parked here” when you leave it.');
+    break}
+  case'paste':addMsg('a','I found an address in that.',[{k:'paste'}]);pasteSheet(a.text);break;
+  case'navaddr':{const app=appFor(a);addMsg('a',`Opening ${NAVS[app].name} to ${a.addr}.`);say(`Opening ${NAVS[app].name}.`);go('handoff',{dest:{name:a.addr,addr:a.addr,area:''},app,note:a.app?'Just for this trip':''});break}
+  case'brief':{const hot=pickHot(a.text||''),hits=findPlaces(a.text||'');const x=hits[0]&&hits[0].s>=3?hits[0].x:null;const name=x?x.name:hot?hot.name:(ctx.place?ctx.place.name:'your trip');addMsg('a',`Here’s a briefing for ${name}.`);go('brief',{name,id:x?x.id:'',arrive:'',mins:''});break}
+  case'stops':addMsg('a',`Looking for ${a.q} along your route.`);go('stops',{q:a.q});break;
+  case'info':{
+    const p=a.place;
+    if(p){ctx.place=p;addMsg('a',`I can’t read live hours in this preview, so I won’t guess for ${p.name}. Check them live here.`,[{k:'link',href:hoursUrl(p),label:`Check ${p.name} hours`}])}
+    else addMsg('a','Which place do you mean? Name it and I’ll point you to its live hours.');
+    break}
+  case'book':case'order':{
+    const hits=findPlaces(a.text||'');const x=hits[0]&&hits[0].s>=3?hits[0].x:ctx.place&&ctx.place.id?fav(ctx.place.id):null;
+    if(!x){addMsg('a','Which restaurant? Say its name, for example La Marsa.');break}
+    ctx.place=x;
+    if(a.type==='book'){const b=parseBooking(text);openBook(x.id,x.name,b);addMsg('a',`Setting up a table at ${x.name}.`)}
+    else{addMsg('a',`Here’s how you can get food from ${x.name}.`,[{k:'actions',id:x.id}])}
+    break}
+  case'ambig':{
+    addMsg('a',`Two places match “${a.q}”. Which one?`,[{k:'pick',ids:a.ids}]);PICK={navVerb:a.navVerb,app:a.app};
+    go('match',{ids:a.ids,q:a.q.replace(/\b\w/g,c=>c.toUpperCase())});say('Which one?');break}
+  case'nav':case'open':{
+    const x=a.place||null;const dest=x?destOf(x):a.dest;const emoji=x?x.emoji:(a.emoji||'📍');
+    if(x)ctx.place=x;else ctx.place={name:dest.name,addr:dest.addr,area:dest.area,emoji,cat:''};
+    if(a.type==='nav'||a.navVerb){
+      const app=appFor(a);
+      addMsg('a',`${a.inferred?`That sounds like ${dest.name}. `:''}Opening ${NAVS[app].name} to ${dest.name}.`,[{k:'go',dest,emoji,id:x?x.id:'',app,note:a.app?'Just for this trip':''}]);
+      say(`Opening ${NAVS[app].name} to ${dest.name}.`);
+      go('handoff',{dest,app,id:x?x.id:'',note:a.app?'Just for this trip':''});
+    }else{
+      addMsg('a',`${a.inferred?`That sounds like ${dest.name}. `:''}Here’s ${dest.name}.`,[{k:'go',dest,emoji,id:x?x.id:'',app:S.nav,note:x?[x.cat,x.area].filter(Boolean).join(' · '):''}]);
+      resultSheet(x||{name:dest.name,cat:'',area:'',emoji,addr:dest.addr});
+    }
+    break}
+  case'say':addMsg('a',a.text);say(a.text);break;
+  default:addMsg('a','I’m not sure what you meant. Try “Take me to work” or name a place.');
+  }
+  save();
+}
+let PICK={navVerb:true,app:null};
+
+/* ---- booking helpers ---- */
+function openBook(id,name,b={}){
+  const d=new Date();
+  BK={id:id||'',name,party:b.party||2,date:b.date||d.toISOString().slice(0,10),time:b.time||'19:00'};
+  go('book',{});
+}
+function openOrder(id,name){OR={id:id||'',name,items:[],pn:S.name,pt:''};go('order',{})}
+
+/* ---- park and pin ---- */
+function getPos(){return new Promise(res=>{try{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude}),()=>res(null),{timeout:6000,maximumAge:30000,enableHighAccuracy:true})}catch(e){res(null)}})}
+async function doPark(){
+  toast('Saving your spot…');
+  const pos=await getPos();
+  S.parked={t:today(),note:'',lat:pos?pos.lat:null,lng:pos?pos.lng:null};save();
+  if(cur().s==='chat')addMsg('a',pos?'Saved. I’ll take you back when you ask.':'Saved the time. GPS isn’t available in this preview, so the exact spot wasn’t captured.');
+  render();
+  sheet(`<h2 class="h2">🚗 Parked ${esc(fmtTime(S.parked.t))}</h2><p class="cap" style="margin:4px 0 12px">${pos?'Exact spot saved.':'GPS wasn’t available here, so only the time and note are saved. On your phone with location allowed, it saves the exact spot.'}</p>
+  <form class="stack" data-form="parknote"><input class="input" id="pk-n" name="note" placeholder="Level 3, row F" aria-label="Parking note"><button class="btn primary block">Save note</button><button type="button" class="btn secondary block" data-act="closesheet">Skip</button></form>`);
+}
+
+/* ---- voice ---- */
+function startListen(target){
+  LT={text:'',partial:'',target:target||''};
+  const paint=()=>{LISTEN=`<div class="listen" role="dialog" aria-label="Listening"><div style="font-weight:600"><span class="recdot"></span>Listening…</div><div class="pulse">${ic('mic')}</div><div class="transcript" id="tr">${(LT.text+' '+LT.partial).trim()?esc((LT.text+' '+LT.partial).trim()):'<span style="opacity:.75">Try “Take me to work”</span>'}</div><div class="row" style="gap:12px;width:100%"><button class="btn grow" style="background:rgba(255,255,255,.22);color:#fff" data-act="cancellisten">Cancel</button><button class="btn grow" style="background:#fff;color:var(--b600)" data-act="donelisten">Done</button></div></div>`;paintLayer()};
+  LT.paint=paint;
+  if(DICT){paint();DICT.start().catch(e=>{LISTEN=null;paintLayer();if(e&&e.code==='not_granted')toast('Microphone is off. Type instead.');else toast('Couldn’t start the microphone. Tap the mic to try again.')});return}
+  const SRC=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(SRC){try{SR=new SRC();SR.lang='en-US';SR.interimResults=true;SR.continuous=false;
+    SR.onresult=e=>{let f='',p='';for(const r of e.results){(r.isFinal?(f+=r[0].transcript):(p+=r[0].transcript))}LT.text=f;LT.partial=p;LT.paint()};
+    SR.onend=()=>{if(LISTEN)finishListen()};SR.onerror=()=>{LISTEN=null;paintLayer();toast('Voice input isn’t available here. Type instead.')};
+    paint();SR.start();return}catch(e){}}
+  toast('Voice input isn’t available in this browser. Type instead.');
+  const q=$('#q')||$('#rq');if(q)q.focus();
+}
+function stopListen(){try{if(DICT)DICT.stop().catch(()=>{})}catch(e){}try{if(SR)SR.abort()}catch(e){}}
+function finishListen(){
+  if(!LISTEN)return;
+  const text=(LT.text+' '+LT.partial).trim(),target=LT.target;
+  LISTEN=null;paintLayer();stopListen();
+  if(!text)return;
+  if(target==='recall'){recall(text);return}
+  if(target==='book'){const b=parseBooking(text);Object.assign(BK,{party:b.party||BK.party,date:b.date||BK.date,time:b.time||BK.time});render();toast('Filled in. Check the details.');return}
+  handle(text);
+}
+
+/* ---- recall by meaning (17) ---- */
+async function recall(q){
+  const hits=findPlaces(q).slice(0,6);
+  const res=hits.map(h=>({id:h.x.id,why:[h.x.cat,h.x.area,'saved '+fmtDate(h.x.saved)].filter(Boolean).join(' · ')}));
+  if(cur().s!=='favs'){tab='favs';stack=[{s:'favs',p:{}}]}
+  const p=cur().p;p.q=q;p.res=res;p.note=SAMPLE?'Ranking with Claude…':'';render();
+  if(SAMPLE){
+    const list=S.favs.map(x=>`${x.id}|${x.name}|${x.cat}|${x.area}|${x.note}|${(x.aliases||[]).join('/')}|saved ${fmtDate(x.saved)}`).join('\n');
+    try{const r=await SAMPLE.json(`A driver is trying to recall a saved place by meaning. Saved places (id|name|category|area|note|aliases|saved):\n${list}\nThey said: "${q}"\nReturn up to 5 best matches as JSON: {"matches":[{"id":"...","why":"short reason like Ice cream · Ohio · saved Aug 2026"}]}. Only use ids from the list.`,{modelTier:'quick',cache:false});
+      if(cur().s==='favs'&&Array.isArray(r.matches)){const ok=r.matches.filter(m=>fav(m.id));if(ok.length){cur().p.res=ok.map(m=>({id:m.id,why:String(m.why||'')}))}cur().p.note='';render()}}
+    catch(e){if(cur().s==='favs'){cur().p.note='';render()}}
+  }
+}
+
+/* ---- call simulation ---- */
+function startCallSim(){
+  const c=CALL;c.step=0;c.caps=[];c.timers=[];
+  const at=(ms,fn)=>c.timers.push(setTimeout(()=>{if(CALL!==c)return;fn();if(cur().s==='calllive')render()},ms));
+  const book=c.kind==='book';
+  at(1500,()=>{c.step=1;c.caps.push({r:'ai',t:`Hi, I’m an AI assistant calling on behalf of ${S.name}. ${book?'I’d like to reserve a table.':'I’d like to place a pickup order.'}`})});
+  at(3600,()=>c.caps.push({r:'host',t:book?'Sure, how many and what time?':'Sure, go ahead.'}));
+  at(5400,()=>c.caps.push({r:'ai',t:c.summary+'.'}));
+  at(7600,()=>{
+    c.step=2;const b=BK;
+    const alt=book&&b&&b.party>=6;
+    if(book){
+      const when=t12(timeAdd(b.time,0)),ds=b.date.replace(/-/g,''),st=b.time.replace(':','')+'00',en=String(Math.min(23,+b.time.slice(0,2)+2)).padStart(2,'0')+b.time.slice(3)+'00';
+      const cal=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('Dinner at '+c.name)}&dates=${ds}T${st}/${ds}T${en}`;
+      c.result=alt?{title:`No ${when} available`,sub:`They offered ${t12(timeAdd(b.time,45))}. Accept?`,alt:t12(timeAdd(b.time,45)),cal}:{title:`Booked: ${when}, party of ${b.party}, under ${S.name}`,sub:'Simulated confirmation. A real call would read this back to you.',cal};
+    }else c.result={title:`Order accepted for pickup${OR&&OR.pt?' at '+t12(timeAdd(OR.pt,0)):''}`,sub:`Under ${OR?OR.pn:S.name}. Simulated. Price would be confirmed by the restaurant.`,cal:''};
+    c.caps.push({r:'host',t:book?(alt?'We’re full then, but I can do a little later.':'You’re all set.'):'Got it, we’ll have it ready.'});
+    setTimeout(()=>{if(CALL===c&&cur().s==='calllive'){stack[stack.length-1]={s:'callresult',p:{}};render();say(c.result.title)}},1400);
+  });
+}
+
+/* ---- sheets built from forms ---- */
+function savePlaceSheet(pre){
+  sheet(`<h2 class="h2">Save to favorites</h2><form class="stack" data-form="savenew" style="margin-top:12px">${placeFields(pre||{})}<div class="field"><label class="lbl" for="sv-f">Put it in</label><select class="input" id="sv-f" name="folder">${folderOpts('')}</select></div><button class="btn primary block">Save</button></form>`);
+}
+function hotSheet(id){
+  const h=S.hot.find(x=>x.id===id);if(!h)return;
+  sheet(`<h2 class="h2">Edit ${esc(h.name)}</h2><form class="stack" data-form="savehot" data-id="${id}" style="margin-top:12px"><div class="row"><input class="input" style="width:72px;text-align:center" name="emoji" value="${esc(h.emoji)}" maxlength="4" aria-label="Emoji"><input class="input grow" name="name" value="${esc(h.name)}" aria-label="Name"></div><input class="input" name="addr" value="${esc(h.addr)}" placeholder="Address" aria-label="Address"><input class="input" name="mins" type="number" min="1" value="${esc(h.mins)}" placeholder="Typical drive minutes (optional)" aria-label="Typical drive minutes"><button class="btn primary block">Save</button></form>`);
+}
+function confirmSheet(title,body,act,id,label){
+  sheet(`<h2 class="h2">${esc(title)}</h2><p style="margin:6px 0 16px">${esc(body)}</p><div class="stack"><button class="btn danger block" data-act="${act}" data-id="${esc(id||'')}">${esc(label)}</button><button class="btn secondary block" data-act="closesheet">Cancel</button></div>`);
+}
+const moveTo=(id,dest)=>{S.folders.forEach(f=>f.items=f.items.filter(x=>x!==id));S.shortcuts=S.shortcuts.filter(x=>x!==id);if(dest){const f=S.folders.find(x=>x.id===dest);if(f)f.items.push(id)}else S.shortcuts.push(id)};
+const swap=(arr,i,d)=>{const j=i+d;if(j<0||j>=arr.length)return;[arr[i],arr[j]]=[arr[j],arr[i]]};
+
+/* ---- click actions ---- */
+const ACT={
+  back:()=>back(),
+  tab:el=>setTab(el.dataset.t),
+  listen:el=>startListen(el.dataset.target),
+  cancellisten:()=>{LISTEN=null;paintLayer();stopListen()},
+  donelisten:()=>{finishListen()},
+  drawer:()=>openDrawer(),
+  closesheet:()=>closeSheet(),
+  navsheet:()=>chooserSheet(null),
+  setnav:el=>{S.nav=el.dataset.k;save();if(LAYER.includes('navopt')&&!CH.dest){CH.app=S.nav;paintChooser()}else if(LAYER.includes('drawer'))refreshDrawer();else render()},
+  toggledrive:()=>{S.drive=!S.drive;save();render();refreshDrawer()},
+  toggledark:()=>{S.theme=S.theme==='dark'?'light':'dark';save();render();refreshDrawer()},
+  toggleavoid:()=>{S.avoid=!S.avoid;save();render()},
+  togglevoice:()=>{S.voiceOn=!S.voiceOn;save();render()},
+  settemplate:el=>{S.template=el.dataset.t;save();render();if(el.dataset.keep)tmplSheet();else refreshDrawer()},
+  tmplsheet:()=>tmplSheet(),
+  gome:()=>setTab('me'),
+  try:el=>handle(el.dataset.q),
+  openfolder:el=>folderSheet(el.dataset.id),
+  customize:()=>{LAYER='';go('customize')},
+  toggleedit:()=>{editMode=!editMode;render()},
+  delfolder:el=>{S.folders=S.folders.filter(f=>f.id!==el.dataset.id);save();render();toast('Folder removed. Its places are still in your favorites.')},
+  unshortcut:el=>{S.shortcuts=S.shortcuts.filter(x=>x!==el.dataset.id);save();render()},
+  edithot:el=>hotSheet(el.dataset.id),
+  mvup:el=>moveItem(el,-1),mvdn:el=>moveItem(el,1),
+  rmplace:el=>{const w=el.dataset.w;if(w==='top')S.shortcuts=S.shortcuts.filter(x=>x!==el.dataset.id);else{const f=S.folders.find(x=>x.id===w);if(f)f.items=f.items.filter(x=>x!==el.dataset.id)}save();render()},
+  addshort:el=>{S.shortcuts.push(el.dataset.id);save();render()},
+  profile:el=>{if(el.dataset.id){LAYER='';go('profile',{id:el.dataset.id})}},
+  visited:el=>{const x=fav(el.dataset.id);if(x){x.visits=x.visits||[];x.visits.push(today());x.visited=today();save();render();toast('Visit saved.')}},
+  delplace:el=>confirmSheet('Delete this favorite?','It’s removed from every folder and can’t be undone.','confirmdel',el.dataset.id,'Delete'),
+  confirmdel:el=>{const id=el.dataset.id;S.favs=S.favs.filter(x=>x.id!==id);S.folders.forEach(f=>f.items=f.items.filter(x=>x!==id));S.shortcuts=S.shortcuts.filter(x=>x!==id);save();LAYER='';stack=[{s:'favs',p:{}}];tab='favs';render()},
+  pastesheet:()=>pasteSheet(''),
+  findaddr:()=>{const t=$('#pastebox');if(t)pasteSheet(t.value)},
+  pickaddr:el=>{cur().__sel=+el.dataset.i;pasteSheet(PASTE.text)},
+  saveaddr:()=>{const a=($('#paddr')||{}).value||PASTE.addrs[PASTE.sel]||'';savePlaceSheet({addr:a,emoji:'📍',name:'',cat:'',area:''})},
+  savepl:()=>{const p=ctx.place;if(p)savePlaceSheet({name:p.name,cat:p.cat,area:p.area,addr:p.addr,emoji:p.emoji||'📍'})},
+  resultid:el=>{const x=fav(el.dataset.id);if(x)resultSheet(x)},
+  chooser:el=>{let d=null;try{d=JSON.parse(el.dataset.dest)}catch(e){}chooserSheet(d,el.dataset.id)},
+  chpick:el=>{CH.app=el.dataset.k;paintChooser()},
+  chmake:()=>{CH.make=!CH.make;paintChooser()},
+  pickgo:el=>{const x=fav(el.dataset.id);if(!x)return;ctx.place=x;LAYER='';
+    if(PICK.navVerb!==false){stack.pop();const app=PICK.app||S.nav;go('handoff',{dest:destOf(x),app,id:x.id,note:''})}else{back();resultSheet(x)}},
+  brief:el=>{const id=el.dataset.id;LAYER='';go('brief',{name:el.dataset.name,id:id||'',arrive:'',mins:''})},
+  hear:()=>{if(TTS){try{TTS.speak(BRIEF).catch(()=>toast('Couldn’t play audio just now.'))}catch(e){}}else toast('Spoken summaries aren’t available in this browser. The card has everything.')},
+  planner:el=>{const ex=el.dataset.id?S.planned.find(t=>t.id===el.dataset.id):null;PLAN=ex?JSON.parse(JSON.stringify(ex)):{id:uid(),name:'My trip',stops:[]};go('planner')},
+  pmv:el=>{swap(PLAN.stops,+el.dataset.i,+el.dataset.d);render()},
+  prm:el=>{PLAN.stops.splice(+el.dataset.i,1);render()},
+  saveplan:()=>{const n=$('#pl-name');if(n)PLAN.name=n.value||'My trip';const i=S.planned.findIndex(t=>t.id===PLAN.id);if(i>=0)S.planned[i]=PLAN;else S.planned.push(PLAN);save();toast('Trip saved.')},
+  delplan:el=>{S.planned=S.planned.filter(t=>t.id!==el.dataset.id);save();render()},
+  stops:el=>go('stops',{q:el.dataset.q}),
+  clearresume:()=>{S.resume=null;save();LAYER='';render()},
+  book:el=>{LAYER='';const x=el.dataset.id?fav(el.dataset.id):null;openBook(x?x.id:'',x?x.name:el.dataset.name)},
+  party:el=>{BK.party=Math.max(1,Math.min(20,BK.party+ +el.dataset.d));render()},
+  order:el=>{LAYER='';const x=el.dataset.id?fav(el.dataset.id):null;openOrder(x?x.id:'',x?x.name:el.dataset.name)},
+  rmitem:el=>{OR.items.splice(+el.dataset.i,1);render()},
+  useusual:()=>{const x=fav(OR.id);if(x&&x.usual){OR.items=x.usual.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>({name:s,qty:1,mods:''}));render()}},
+  saveusual:()=>{const x=fav(OR.id);if(x){x.usual=OR.items.map(i=>`${i.qty>1?i.qty+' × ':''}${i.name}${i.mods?' ('+i.mods+')':''}`).join('\n');save();toast('Saved as your usual order.')}else toast('Save this place to favorites first.')},
+  callconfirm:el=>{
+    const k=el.dataset.kind;let summary='',name='',id='';
+    if(k==='book'){const ds=BK.date?new Date(BK.date+'T12:00').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'}):'';summary=`Table for ${BK.party}, ${ds} at ${t12(timeAdd(BK.time,0))}, under ${S.name}`;name=BK.name;id=BK.id}
+    else{summary='Pickup order: '+OR.items.map(i=>`${i.qty} ${i.name}${i.mods?' ('+i.mods+')':''}`).join(', ')+`, under ${OR.pn}`;name=OR.name;id=OR.id}
+    CALL={kind:k,name,id,summary,phone:''};LAYER='';go('callconfirm')},
+  startcall:()=>{const ph=($('#c-ph')||{}).value||'';if(!ph.trim()){toast('Add the restaurant’s phone number first.');return}CALL.phone=ph;startCallSim();go('calllive')},
+  hangup:()=>{(CALL.timers||[]).forEach(clearTimeout);CALL=null;setTab('home');toast('Call ended.')},
+  acceptalt:()=>{const r=CALL.result;CALL.result={title:`Booked: ${r.alt}, party of ${BK.party}, under ${S.name}`,sub:'Simulated confirmation.',cal:r.cal};render();say(CALL.result.title)},
+  declinealt:()=>{CALL.result={title:'Not booked',sub:'Nothing was reserved.',cal:''};render()},
+  park:()=>doPark(),
+  parkinfo:()=>sheet(`<h2 class="h2">🚗 Parked ${esc(fmtTime(S.parked.t))}</h2><p style="margin:8px 0 14px">${esc(S.parked.note||'No note')}. GPS wasn’t captured, so Roady can’t navigate to the spot.</p><button class="btn primary block" data-act="closesheet">OK</button>`),
+  clearpark:()=>{S.parked=null;save();render()},
+  clearrecall:()=>{cur().p.q='';cur().p.res=null;cur().p.note='';render()},
+  addhot:()=>{if(S.hot.length<4){S.hot.push({id:uid(),name:'Gym',emoji:'🏋️',addr:'',mins:''});save();render()}},
+  rmhot:el=>{if(S.hot.length>3){S.hot.splice(+el.dataset.i,1);save();render()}},
+  clearrecents:()=>{S.recents=[];save();render();toast('Recent trips cleared.')},
+  wipe:()=>confirmSheet('Delete all Roady data?','Favorites, folders, trips and settings in this browser are erased and can’t be recovered.','confirmwipe','','Delete everything'),
+  confirmwipe:()=>{try{localStorage.removeItem(KEY)}catch(e){}S=seed();LAYER='';convo=[];ctx.place=null;OB={step:0};setTab('home')},
+  redo:()=>{S.onboarded=false;OB={step:0};render()},
+  obnext:()=>{if(OB.step<2){OB.step++;render()}else{S.onboarded=true;save();render()}},
+  obskip:()=>{S.onboarded=true;save();render()}
+};
+function moveItem(el,d){
+  const id=el.dataset.id,w=el.dataset.w;
+  if(w==='folder'){const i=S.folders.findIndex(f=>f.id===id);swap(S.folders,i,d)}
+  else if(w==='top'){const i=S.shortcuts.indexOf(id);swap(S.shortcuts,i,d)}
+  else{const f=S.folders.find(x=>x.id===w);if(f){const i=f.items.indexOf(id);swap(f.items,i,d)}}
+  save();render();
+}
+
+/* ---- delegated events ---- */
+let lpFlag=false,lpTimer=null;
+document.addEventListener('pointerdown',e=>{lpFlag=false;const el=e.target.closest('[data-lp]');if(!el)return;clearTimeout(lpTimer);lpTimer=setTimeout(()=>{
+  const nm=(el.querySelector('small')?el.textContent:'');const i=[...document.querySelectorAll('[data-lp]')].indexOf(el);const h=hotN()[i];if(h){lpFlag=true;hotSheet(h.id)}},650)},true);
+['pointerup','pointercancel','pointerleave','scroll'].forEach(ev=>document.addEventListener(ev,()=>clearTimeout(lpTimer),true));
+document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-lp]'))e.preventDefault()});
+document.addEventListener('click',e=>{
+  if(lpFlag){lpFlag=false;e.preventDefault();return}
+  const a=e.target.closest('a[data-trip]');
+  if(a){let t=null;try{t=JSON.parse(a.dataset.trip)}catch(x){}
+    if(t){recordTrip(t);if(a.dataset.ch&&CH.make){S.nav=CH.app;save()}}
+    setTimeout(()=>{if(!LAYER.includes('class="listen"')){LAYER=a.dataset.ch?'':LAYER;render()}},500);return}
+  const s=e.target.closest('a[data-stop]');
+  if(s){const lt=lastTrip();if(lt){S.resume={stop:s.dataset.stop,name:lt.name,addr:lt.addr,area:lt.area,id:lt.id};save()}setTimeout(()=>{resumeSheet()},500);return}
+  const el=e.target.closest('[data-act]');
+  if(el&&ACT[el.dataset.act]){if(el.tagName==='A')return;ACT[el.dataset.act](el,e)}
+});
+document.addEventListener('submit',e=>{
+  const f=e.target.closest('[data-form]');if(!f)return;e.preventDefault();
+  const fd=Object.fromEntries(new FormData(f).entries());
+  switch(f.dataset.form){
+  case'ask':{const q=(fd.q||'').trim();if(q){f.reset();handle(q)}break}
+  case'recall':{const q=(fd.q||'').trim();if(q)recall(q);break}
+  case'addfolder':S.folders.push({id:uid(),name:fd.name.trim(),emoji:fd.emoji||'📁',items:[]});save();render();toast('Folder added.');break;
+  case'addplace':case'savenew':{
+    const x={id:uid(),name:fd.name.trim(),cat:fd.cat||'',emoji:fd.emoji||'📍',area:fd.area||'',addr:fd.addr||'',note:fd.note||'',aliases:[],saved:today(),visited:null,visits:[],usual:''};
+    if(!x.name&&x.addr)x.name=x.addr.split(',')[0];if(!x.name)break;
+    S.favs.push(x);moveTo(x.id,fd.folder||'');save();LAYER='';render();toast(`${x.name} saved.`);break}
+  case'saveprofile':{const x=fav(f.dataset.id);if(x){Object.assign(x,{name:fd.name,cat:fd.cat,emoji:fd.emoji||'📍',area:fd.area,addr:fd.addr,note:fd.note,usual:fd.usual,aliases:(fd.aliases||'').split(',').map(s=>s.trim()).filter(Boolean),sample:false});save();render();toast('Saved.')}break}
+  case'brief':{const p=cur().p;p.arrive=fd.arrive;p.mins=fd.mins;render();break}
+  case'addstop':{let s=null;if(fd.fav){const x=fav(fd.fav);if(x)s={name:x.name,addr:x.addr||[x.name,x.area].filter(Boolean).join(' ')}}else if((fd.addr||'').trim())s={name:fd.addr.trim(),addr:fd.addr.trim()};if(s){PLAN.stops.push(s);const n=$('#pl-name');if(n)PLAN.name=n.value;render()}break}
+  case'bkvoice':{const b=parseBooking(fd.say||'');Object.assign(BK,{party:b.party||BK.party,date:b.date||BK.date,time:b.time||BK.time});render();break}
+  case'additem':OR.items.push({name:fd.name.trim(),qty:Math.max(1,+fd.qty||1),mods:(fd.mods||'').trim()});render();break;
+  case'orderpick':OR.pn=fd.pn||S.name;OR.pt=fd.pt||'';orderReview();break;
+  case'savehot':{const h=S.hot.find(x=>x.id===f.dataset.id);if(h){Object.assign(h,{name:fd.name||h.name,emoji:fd.emoji||h.emoji,addr:fd.addr||'',mins:fd.mins||''});save();LAYER='';render()}break}
+  case'parknote':if(S.parked){S.parked.note=(fd.note||'').trim();save()}LAYER='';render();break;
+  }
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='bk-d'||t.id==='bk-t'){BK.date=($('#bk-d')||{}).value||BK.date;BK.time=($('#bk-t')||{}).value||BK.time;render();return}
+  const k=t.dataset.chg;if(!k)return;
+  if(k==='move'){moveTo(t.dataset.id,t.value);save();render()}
+  else if(k==='renamefolder'){const f=S.folders.find(x=>x.id===t.dataset.id);if(f&&t.value.trim()){f.name=t.value.trim();save()}}
+  else if(k==='hot'){const h=S.hot[+t.dataset.i];if(h){h[t.dataset.f]=t.value;save()}}
+  else if(k==='name'){S.name=t.value.trim()||'Rob';save()}
+  else if(k==='budget'){S.budget=Math.max(0,+t.value||0);save()}
+});
+document.addEventListener('input',e=>{if(e.target.id==='pl-name'&&PLAN)PLAN.name=e.target.value});
+document.addEventListener('paste',e=>{
+  const t=e.target;
+  if(t.id==='q'){const txt=(e.clipboardData||window.clipboardData).getData('text')||'';if(findAddresses(txt).length){e.preventDefault();pasteSheet(txt)}}
+  else if(t.id==='pastebox'){setTimeout(()=>pasteSheet(t.value),0)}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(LISTEN){ACT.cancellisten();return}if(LAYER)closeSheet()}});
+
+/* ---- boot ---- */
+function setIcons(){
+  /* the same road-and-pin mark is the favicon, home-screen icon and in-app logo; draw a PNG touch icon from it for hosts that ignore SVG */
+  try{
+    const svg=new XMLSerializer().serializeToString(new DOMParser().parseFromString(LOGO.replace('<svg ','<svg width="180" height="180" '),'image/svg+xml').documentElement);
+    const img=new Image();img.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=180;c.getContext('2d').drawImage(img,0,0,180,180);const u=c.toDataURL('image/png');
+      document.querySelectorAll('link[rel="apple-touch-icon"]').forEach(l=>l.href=u)}catch(e){}};
+    img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  }catch(e){}
+}
+async function boot(){
+  render();setIcons();
+  if(window.claude&&claude.use){
+    claude.use('sample').then(s=>{SAMPLE=s}).catch(()=>{});
+    claude.use('tts').then(t=>{TTS=t}).catch(()=>{});
+    claude.use('dictation').then(d=>{DICT=d;if(!d)return;
+      d.onPartial(({text})=>{LT.partial=text||'';if(LISTEN&&LT.paint)LT.paint()});
+      d.onFinal(({text})=>{LT.text=((LT.text?LT.text+' ':'')+(text||'')).trim();LT.partial='';if(LISTEN&&LT.paint)LT.paint()});
+      d.onState(({state})=>{if(state==='idle'&&LISTEN)setTimeout(finishListen,150)});
+    }).catch(()=>{});
+  }
+}
