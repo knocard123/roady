@@ -536,3 +536,4 @@ body.gated #scroll,body.gated #tabs,body.gated #layer{visibility:hidden}
 .kbbtn{position:absolute;left:calc(50% + 30px);top:-52px;width:44px;height:44px;border-radius:50%;background:var(--surface);box-shadow:0 4px 14px rgba(15,27,61,.22);display:grid;place-items:center;color:var(--b600);z-index:3}
 .kbbtn .ic{width:24px;height:24px;stroke-width:2}
 .drive .kbbtn{left:calc(50% + 36px);top:-58px}
+.pacts .btn{white-space:nowrap}

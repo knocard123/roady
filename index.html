@@ -557,6 +557,7 @@ body.gated #scroll,body.gated #tabs,body.gated #layer{visibility:hidden}
 .kbbtn{position:absolute;left:calc(50% + 30px);top:-52px;width:44px;height:44px;border-radius:50%;background:var(--surface);box-shadow:0 4px 14px rgba(15,27,61,.22);display:grid;place-items:center;color:var(--b600);z-index:3}
 .kbbtn .ic{width:24px;height:24px;stroke-width:2}
 .drive .kbbtn{left:calc(50% + 36px);top:-58px}
+.pacts .btn{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1569,7 +1570,7 @@ async function placesSearch(query,navVerb,raw,reply,best){
     }
     if(!places.length){searchHandoff(query,`I couldn’t find ${query} close by. Want to try it in ${NAVS[sessionNav||S.nav].name}?`);render();return}
     LAST_PLACES=places.map(p=>placeData(p,pos));
-    const say1=reply||(best?`Here are the top-rated ${query} near you.`:`Here ${places.length===1?'is the closest':'are the '+places.length+' closest'} ${query}.`);
+    const say1=reply||(best?`Here are the top-rated picks for ${query.toLowerCase()} near you.`:`Here ${places.length===1?'is the closest':'are the '+places.length+' closest'} ${query}.`);
     addMsg('a',say1,[{k:'placelist',places,navVerb,query,from:pos,best}]);say(say1);
     render();
   }catch(e){

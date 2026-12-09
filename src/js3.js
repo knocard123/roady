@@ -168,7 +168,7 @@ async function placesSearch(query,navVerb,raw,reply,best){
     }
     if(!places.length){searchHandoff(query,`I couldn’t find ${query} close by. Want to try it in ${NAVS[sessionNav||S.nav].name}?`);render();return}
     LAST_PLACES=places.map(p=>placeData(p,pos));
-    const say1=reply||(best?`Here are the top-rated ${query} near you.`:`Here ${places.length===1?'is the closest':'are the '+places.length+' closest'} ${query}.`);
+    const say1=reply||(best?`Here are the top-rated picks for ${query.toLowerCase()} near you.`:`Here ${places.length===1?'is the closest':'are the '+places.length+' closest'} ${query}.`);
     addMsg('a',say1,[{k:'placelist',places,navVerb,query,from:pos,best}]);say(say1);
     render();
   }catch(e){
