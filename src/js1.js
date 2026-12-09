@@ -71,8 +71,8 @@ async function cloudLoad(){
   if(!data){S._cloudT=Date.now();const r=await sbClient.from('roady_user_state').insert({user_id:AUTH.user.id,state:S});if(r.error)throw r.error;return ''}
   const cloudT=new Date(data.updated_at).getTime();
   if(data.state&&data.state.v===1&&cloudT>(S._cloudT||0)){S=data.state;S._cloudT=cloudT;if(!Array.isArray(S.searches))S.searches=[];
-    /* migrate: replace legacy Kids slot (id='k') with RV */
-    const kIdx=S.hot.findIndex(h=>h.id==='k');if(kIdx>=0){S.hot[kIdx]={id:'rv',name:'RV',emoji:'🚐',addr:'',mins:''}}
+    /* migrate: ensure RV slot exists (replace slot 2 if neither 'rv' nor 'k' found) */
+    if(Array.isArray(S.hot)&&!S.hot.find(h=>h.id==='rv')){const kIdx=S.hot.findIndex(h=>h.id==='k');const tgt=kIdx>=0?kIdx:2;if(tgt<S.hot.length)S.hot[tgt]={id:'rv',name:'RV',emoji:'🚐',addr:'',mins:''}}
     try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
   return data.pin_hash||'';
 }
