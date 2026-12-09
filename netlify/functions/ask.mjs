@@ -16,6 +16,7 @@ Actions:
 - setting: change a setting. "setting_key" is nav, theme, drive or avoid; "setting_value" is waze/google/apple, dark/light, or on/off.
 - cheap_gas: they want the cheapest or lowest-priced gas nearby ("where's the cheapest gas", "lowest diesel near me"). Put the fuel type in "query": regular, midgrade, premium or diesel (empty if they didn't say).
 - check_traffic: they want to know about traffic or how long the drive is ("how's traffic to work", "any traffic on the way to Costco"). Say where using "slot", "place_id", "result_index", "address" or "query"; leave them all empty to mean the place on screen or their usual commute.
+- weather: they ask about the weather, temperature, rain, snow or the forecast ("show me the weather", "is it going to rain tomorrow", "weather in Northfield, Ohio"). Put the town, with its state or country if they said it, in "query" ("Northfield, Ohio"); leave it empty for where they are now. The reply just introduces the forecast ("Here's the weather in Northfield."), never states temperatures or conditions from memory.
 - park: they just parked. find_car: they want to get back to their car.
 - answer: anything else. Answer briefly from general knowledge.
 
@@ -30,7 +31,7 @@ const SCHEMA = {
   additionalProperties: false,
   required: ["action", "reply", "query", "place_id", "slot", "address", "result_index", "navigate", "app", "setting_key", "setting_value"],
   properties: {
-    action: { type: "string", enum: ["search_places", "open_saved", "navigate_saved", "navigate_hot", "navigate_address", "pick_result", "set_address", "save_place", "setting", "cheap_gas", "check_traffic", "park", "find_car", "answer"] },
+    action: { type: "string", enum: ["search_places", "open_saved", "navigate_saved", "navigate_hot", "navigate_address", "pick_result", "set_address", "save_place", "setting", "cheap_gas", "check_traffic", "weather", "park", "find_car", "answer"] },
     reply: { type: "string" },
     query: { type: "string" },
     place_id: { type: "string" },

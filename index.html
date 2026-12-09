@@ -1436,6 +1436,8 @@ function cleanQuery(text){
 function localIntent(raw){
   const t=raw.trim(),l=t.toLowerCase().replace(/[’]/g,"'");
   let m;
+  if(/^(?:(?:hey |ok |okay )?(?:roady[, ]*)?)?(?:(?:can you |could you |please )?(?:show|give|get|tell) me |what'?s |how'?s |check )?(?:the |today'?s )?(?:weather|forecast|temperature)(?:\s+(?:like|forecast|today|now|outside|right now))?(?:\s+(?:in|for|at|near|around)\s+(.{2,60}?))?[?.! ]*$/.test(l)){
+    m=t.match(/\b(?:in|for|at|near|around)\s+(.{2,60}?)[?.! ]*$/i);return{type:'weather',place:m&&!/^(here|me|my area|this area)$/i.test(m[1])?m[1].trim():''}}
   if((m=l.match(/\b(make|set|change)\b.*\b(waze|google maps|apple maps)\b.*\b(default|preferred|main)/)))return{type:'setting',k:'nav',v:appKey(m[2])};
   if(/\b(turn on|enable|start|use|switch to|activate)\b.*drive mode|^drive mode( on)?$/.test(l))return{type:'setting',k:'drive',v:true};
   if(/\b(turn off|disable|exit|stop|leave)\b.*drive mode|drive mode off/.test(l))return{type:'setting',k:'drive',v:false};
@@ -1704,6 +1706,7 @@ async function runAI(o,text){
       :hc?{name:hc.name,addr:hc.addr}:null;
     if(!d){addMsg('a','Where to? Say “traffic to work” or name a place.');return}
     addMsg('a',reply||`Checking traffic to ${d.name}.`);say(reply||`Checking traffic to ${d.name}.`);trafficSheet(d);return}
+  case'weather':return showWeather(o.query||'',reply);
   case'park':return runIntent({type:'park'},text);
   case'find_car':return runIntent({type:'backcar'},text);
   }
@@ -1711,7 +1714,7 @@ async function runAI(o,text){
 }
 
 /* ---- run an intent ---- */
-const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr'].includes(a.type)||(a.type==='nav'&&a.hot));
+const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr','weather'].includes(a.type)||(a.type==='nav'&&a.hot));
 /* search history: what you asked, when, and the city you were in */
 function searchLabel(q){
   const c=cleanQuery(q);if(!c)return q.slice(0,40);
@@ -1774,6 +1777,7 @@ async function runIntent(a,text){
     addMsg('a',`Got it — ${esc(h.name)} is now set to ${esc(a.addr)}.`);
     say(`${h.name} updated.`);render();break}
   case'park':return doPark();
+  case'weather':return showWeather(a.place,'');
   case'backcar':{
     const p=S.parked;
     if(p&&p.lat!=null){addMsg('a','Starting a walk back to your car.');go('handoff',{dest:{name:'My parked car',lat:p.lat,lng:p.lng},app:S.nav,walk:true,note:'Walking directions'})}
@@ -2123,14 +2127,16 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(LISTEN){ACT.canc
 /* ---- boot ---- */
 /* weather banner: Open-Meteo (no key) + city name. Loads on open; the phone asks once for location. */
 const placeName=g=>{const a=(g&&g.address)||{};return a.city||a.town||a.village||a.hamlet||a.suburb||a.municipality||a.county||'Near you'};
+const wxUrl=(lat,lng)=>`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&forecast_hours=24&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=auto&temperature_unit=fahrenheit`;
+const wxPack=(w,lat,lng,city,exact)=>({lat,lng,t:Math.round(w.current.temperature_2m),desc:WMO(w.current.weather_code,w.current.is_day),code:w.current.weather_code,day:w.current.is_day,city,exact,at:Date.now(),hourly:w.hourly||null,daily:w.daily||null});
 async function wxFor(lat,lng,city,exact){
   const [w,g]=await Promise.all([
     fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&forecast_hours=24&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=auto&temperature_unit=fahrenheit`).then(r=>r.json()),
     city?Promise.resolve(null):fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&format=jsonv2&zoom=10&addressdetails=1`).then(r=>r.json()).catch(()=>({}))
   ]);
   if(!exact&&WX&&WX.exact)return;
-  WX={lat,lng,t:Math.round(w.current.temperature_2m),desc:WMO(w.current.weather_code,w.current.is_day),code:w.current.weather_code,day:w.current.is_day,city:city||placeName(g),exact,at:Date.now(),hourly:w.hourly||null,daily:w.daily||null};
-  WX_ERR=false;if(cur().s==='home')render();if(LAYER.includes('wxsheet'))weatherSheet();
+  WX=wxPack(w,lat,lng,city||placeName(g),exact);
+  WX_ERR=false;if(cur().s==='home')render();if(LAYER.includes('wxsheet')&&!LAYER.includes('wxother'))weatherSheet();
 }
 /* weather shows the moment the app opens: first for your approximate area (from your connection),
    then for your exact spot once the phone shares GPS */
@@ -2394,8 +2400,8 @@ document.addEventListener('visibilitychange',()=>{
 const wxEmoji=(c,day=1)=>c===0?(day?'☀️':'🌙'):c<=2?(day?'⛅':'☁️'):c===3?'☁️':c<=48?'🌫️':c<=67?'🌧️':c<=77?'🌨️':c<=82?'🌦️':'⛈️';
 const hrLabel=(s,i)=>i===0?'Now':new Date(s).toLocaleTimeString('en-US',{hour:'numeric'});
 const dayLabel=(s,i)=>{if(i===0)return 'Today';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-US',{weekday:'short'})};
-function weatherSheet(){
-  const w=WX,h=w.hourly,d=w.daily;
+function weatherSheet(w=WX){
+  const h=w.hourly,d=w.daily,other=w!==WX;
   const hi=d?Math.round(d.temperature_2m_max[0]):null,lo=d?Math.round(d.temperature_2m_min[0]):null;
   const hours=h?h.time.map((s,i)=>{const p=h.precipitation_probability?h.precipitation_probability[i]:0;
     const now=i===0;return `<div class="wxh"><span class="wxht">${hrLabel(s,i)}</span><span class="wxhe">${now?wxEmoji(w.code??0,w.day??1):wxEmoji(h.weather_code[i],h.is_day[i])}</span>${p>=20?`<span class="wxhp">${p}%</span>`:'<span class="wxhp"></span>'}<b>${now?w.t:Math.round(h.temperature_2m[i])}°</b></div>`}).join(''):'';
@@ -2406,7 +2412,7 @@ function weatherSheet(){
       return `<div class="wxd"><span class="wxdn">${dayLabel(s,i)}</span><span class="wxde">${wxEmoji(d.weather_code[i],1)}</span><span class="wxdp">${p>=20?p+'%':''}</span><span class="wxdl">${Math.round(l)}°</span><span class="wxbarr"><i style="left:${(l-mn)/span*100}%;width:${Math.max(6,(x-l)/span*100)}%"></i></span><span class="wxdh">${Math.round(x)}°</span></div>`}).join('');
   }
   const mins=Math.round((Date.now()-(w.at||Date.now()))/6e4);
-  sheet(`<div class="wxsheet"><div class="wxnow"><span class="wxbig">${wxEmoji(w.code??0,w.day??1)}</span><div class="grow"><div class="wxtemp">${w.t}°</div><div class="h3">${esc(w.desc)}</div><div class="cap">${esc(w.city)}${hi!=null?` · H ${hi}° L ${lo}°`:''}</div></div></div>
+  sheet(`<div class="wxsheet${other?' wxother':''}"><div class="wxnow"><span class="wxbig">${wxEmoji(w.code??0,w.day??1)}</span><div class="grow"><div class="wxtemp">${w.t}°</div><div class="h3">${esc(w.desc)}</div><div class="cap">${esc(w.city)}${hi!=null?` · H ${hi}° L ${lo}°`:''}</div></div></div>
   ${hours?`<div class="wxsec">Next 24 hours</div><div class="wxhours">${hours}</div>`:''}
   ${days?`<div class="wxsec">7-day forecast</div><div class="wxdays">${days}</div>`:''}
   <div class="cap" style="text-align:center;margin-top:10px">${mins<1?'Updated just now':`Updated ${mins} min ago`} · Open-Meteo${w.exact?'':' · approximate location'}</div></div>`);
@@ -2414,6 +2420,30 @@ function weatherSheet(){
 /* keep the weather current while Roady stays open */
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!WX||Date.now()-(WX.at||0)>10*6e4))loadWx(false)});
 setInterval(()=>{if(!document.hidden)loadWx(false)},15*6e4);
+
+/* "show me the weather" (here) or "weather in Northfield, Ohio" (anywhere) -> forecast panel + a spoken summary */
+const wxSay=(w,where)=>{const d=w.daily;return `It’s ${w.t} degrees and ${w.desc.toLowerCase()} ${where}.${d?` High of ${Math.round(d.temperature_2m_max[0])}, low of ${Math.round(d.temperature_2m_min[0])}.`:''}`};
+async function showWeather(place,reply){
+  place=String(place||'').trim();
+  if(!place){
+    if(!WX||!WX.daily||Date.now()-(WX.at||0)>10*6e4)await loadWx(false);
+    if(!WX){addMsg('a','I couldn’t get the weather right now. Try again in a minute.');say('I couldn’t get the weather right now.');render();return}
+    say(wxSay(WX,WX.exact?'here':'in '+WX.city));weatherSheet();return;
+  }
+  const busy=addMsg('a','',[]);busy.busy=true;render();
+  const done=()=>{const i=convo.indexOf(busy);if(i>=0)convo.splice(i,1)};
+  try{
+    const g=(await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(place)}&format=jsonv2&limit=1&addressdetails=1`).then(r=>r.json()))[0];
+    if(!g){done();addMsg('a',`I couldn’t find “${place}”. Try the town and state, like Northfield, Ohio.`);say('I couldn’t find that town.');render();return}
+    const a=g.address||{},town=a.city||a.town||a.village||a.hamlet||a.municipality||a.county||String(g.display_name||place).split(',')[0];
+    const region=a.state||a.country||'';
+    const w=await fetch(wxUrl(+g.lat,+g.lon)).then(r=>r.json());
+    done();
+    const pack=wxPack(w,+g.lat,+g.lon,region?`${town}, ${region}`:town,true);
+    addMsg('a',reply||`Here’s the weather in ${pack.city}.`);
+    say(wxSay(pack,'in '+town));weatherSheet(pack);
+  }catch(e){done();addMsg('a','I couldn’t get that forecast right now. Try again in a minute.');say('I couldn’t get that forecast.');render()}
+}
 
 
 boot();
