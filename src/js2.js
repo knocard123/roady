@@ -234,7 +234,7 @@ function placeFields(x){
 
 /* ---- favorites (17) + profile (18) ---- */
 function favRow(x,why){
-  return `<div class="lrow" style="align-items:flex-start;padding:12px 16px"><button class="row grow" style="text-align:left;align-items:flex-start;min-width:0" data-act="profile" data-id="${x.id}"><span class="circle emoji">${esc(x.emoji)}</span><div class="grow"><div class="t ell">${esc(x.name)}</div><div class="s">${esc(why||[x.cat,x.area,'saved '+fmtDate(x.saved)].filter(Boolean).join(' · '))}</div>${x.note?`<div class="s" style="font-style:italic;margin-top:2px">“${esc(x.note)}”</div>`:''}</div></button>${goLink(destOf(x),'pill go','GO',{id:x.id})}</div>`;
+  return `<div class="lrow" style="align-items:flex-start;padding:12px 16px"><button class="row grow" style="text-align:left;align-items:flex-start;min-width:0" data-act="profile" data-id="${x.id}">${x.thumb?`<img src="${x.thumb}" style="width:40px;height:40px;border-radius:50%;object-fit:cover;flex-shrink:0">`:`<span class="circle emoji">${esc(x.emoji)}</span>`}<div class="grow"><div class="t ell">${esc(x.name)}</div><div class="s">${esc(why||[x.cat,x.area,'saved '+fmtDate(x.saved)].filter(Boolean).join(' · '))}</div>${x.note?`<div class="s" style="font-style:italic;margin-top:2px">“${esc(x.note)}”</div>`:''}</div></button>${goLink(destOf(x),'pill go','GO',{id:x.id})}</div>`;
 }
 function favsScreen(){
   const q=cur().p.q||'',res=cur().p.res;

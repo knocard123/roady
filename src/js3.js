@@ -314,7 +314,7 @@ async function runAI(o,text){
     if(o.navigate){const a2=app||sessionNav||S.nav;confirmNav(destOf(p),a2,{note:o.app?'Just for this trip':''});return}
     addMsg('a',reply||`Here’s ${p.name}.`);resultSheet(p);return}
   case'set_address':if(o.slot&&o.address)return runIntent({type:'setaddr',slot:o.slot,addr:o.address},text);break;
-  case'save_place':{const p=o.result_index?LAST_PLACES[o.result_index-1]:ctx.place;if(p){if(S.favs.some(f=>f.name===p.name&&f.addr&&f.addr===p.addr)){addMsg('a',`${p.name} is already in your favorites.`);say(`${p.name} is already saved.`);render();return}const x={id:uid(),name:p.name,cat:p.cat||'',emoji:catEmoji(p.cat||''),area:p.area||'',addr:p.addr||'',lat:p.lat,lng:p.lng,note:'',aliases:[],saved:today(),visited:null,visits:[],usual:''};S.favs.push(x);moveTo(x.id,guessFolder(x.cat,x.name));save();render();addMsg('a',`⭐ Done — ${p.name} is saved to your favorites.`);say(`${p.name} saved to favorites.`);return}break}
+  case'save_place':{const p=o.result_index?LAST_PLACES[o.result_index-1]:ctx.place;if(p){if(S.favs.some(f=>f.name===p.name&&f.addr&&f.addr===p.addr)){addMsg('a',`${p.name} is already in your favorites.`);say(`${p.name} is already saved.`);render();return}const x={id:uid(),name:p.name,cat:p.cat||'',emoji:catEmoji(p.cat||''),area:p.area||'',addr:p.addr||'',lat:p.lat,lng:p.lng,note:'',aliases:[],saved:today(),visited:null,visits:[],usual:''};S.favs.push(x);moveTo(x.id,guessFolder(x.cat,x.name));save();render();if(p.thumb)fetchThumb(p.thumb).then(d=>{if(d){x.thumb=d;save()}});addMsg('a',`⭐ Done — ${p.name} is saved to your favorites.`);say(`${p.name} saved to favorites.`);return}break}
   case'setting':{const k=o.setting_key,v=String(o.setting_value||'').toLowerCase();
     if(k==='nav'&&NAVS[v])return runIntent({type:'setting',k:'nav',v},text);
     if(k==='theme')return runIntent({type:'setting',k:'theme',v:v==='dark'?'dark':'light'},text);
@@ -555,6 +555,10 @@ function startCallSim(){
 }
 
 /* ---- sheets built from forms ---- */
+async function fetchThumb(url){try{const r=await fetch(url);const blob=await r.blob();const img=await createImageBitmap(blob,{resizeWidth:72,resizeHeight:72,resizeQuality:'medium'});const c=document.createElement('canvas');c.width=c.height=72;c.getContext('2d').drawImage(img,0,0);return c.toDataURL('image/jpeg',0.5)}catch{return null}}
+const FOOD_RE=/restaurant|pizza|cafe|coffee|food|grill|diner|steak|sushi|bbq|kitchen|bistro|eatery|taco|burger|bakery|breakfast|italian|mexican|asian|american|seafood/i;
+function foodFavs(){return S.favs.filter(x=>FOOD_RE.test((x.cat||'')+(x.name||''))).sort((a,b)=>a.name.localeCompare(b.name))}
+function showFoodFavs(){const rests=foodFavs();if(!rests.length)return false;sheet(`<h2 class="h2" style="margin-bottom:4px">My Restaurants</h2><p class="cap" style="margin:0 0 14px">${rests.length} saved · tap any to go</p><div class="places" style="grid-template-columns:repeat(3,1fr);gap:10px;margin:0">${rests.map(x=>`${x.addr?goLink(destOf(x),'app',`${x.thumb?`<img src="${x.thumb}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">`:`<span class="ico emoji" style="background:var(--tint)">${esc(x.emoji)}</span>`}<span class="nm">${esc(x.name)}</span>`,{id:x.id}):`<button class="app" data-act="profile" data-id="${x.id}">${x.thumb?`<img src="${x.thumb}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">`:`<span class="ico emoji" style="background:var(--tint)">${esc(x.emoji)}</span>`}<span class="nm">${esc(x.name)}</span></button>`}`).join('')}</div><button class="btn secondary block" style="margin-top:20px" data-act="searchmorefood" data-closesheet="1">🔍 Search for more nearby</button>`);return true}
 function savePlaceSheet(pre){
   pre=pre||{};
   const ll=pre.lat!=null?`<input type="hidden" name="lat" value="${esc(pre.lat)}"><input type="hidden" name="lng" value="${esc(pre.lng)}">`:'';
@@ -599,7 +603,7 @@ const ACT={
   menudrive:()=>{S.drive=!S.drive;save();LAYER='';render();toast(S.drive?'Drive Mode is on. Bigger buttons, fewer distractions.':'Drive Mode is off.')},
   menuplans:()=>setTab('trips'),
   cheapgas:()=>fuelPick('Lowest gas near me'),
-  catpick:el=>{const cat=el.dataset.k,l=cat==='food'?'Restaurants':cat==='dog'?'Dog Stops':'Shopping';if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch(l+' near me');addMsg('u',l+' near me');const q=cat==='food'?'What are you in the mood for?':cat==='dog'?'What kind of stop?':'What kind of shopping?';addMsg('a',q,[{k:'catpick',cat}]);say(q);render()},
+  catpick:el=>{const cat=el.dataset.k;if(cat==='food'&&showFoodFavs())return;const l=cat==='food'?'Restaurants':cat==='dog'?'Dog Stops':'Shopping';if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch(l+' near me');addMsg('u',l+' near me');const q=cat==='food'?'What are you in the mood for?':cat==='dog'?'What kind of stop?':'What kind of shopping?';addMsg('a',q,[{k:'catpick',cat}]);say(q);render()},
   catmode:el=>{CATMODE=el.dataset.v;try{localStorage.setItem('roady.catmode',CATMODE)}catch(e){}paintLayer();if(cur().s==='chat')render()},
   catgo:el=>{const cat=el.dataset.cat,[l,q]=CATS[cat][+el.dataset.i],c=openCard('catpick');if(c)c.done=true;addMsg('u',l);if(q==='__estate'){estateSales('');return}placesSearch(q,false,l,'',cat==='food'&&CATMODE==='best')},
   leisuredrive:()=>{
@@ -633,6 +637,7 @@ const ACT={
   delfolder:el=>{S.folders=S.folders.filter(f=>f.id!==el.dataset.id);save();render();toast('Folder removed. Its places are still in your favorites.')},
   unshortcut:el=>{S.shortcuts=S.shortcuts.filter(x=>x!==el.dataset.id);save();render()},
   edithot:el=>hotSheet(el.dataset.id),
+  searchmorefood:()=>{if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch('Restaurants near me');addMsg('u','Restaurants near me');addMsg('a','What are you in the mood for?',[{k:'catpick',cat:'food'}]);say('What are you in the mood for?');render()},
   rvmenu:()=>{sheet(`<h2 class="h2" style="margin-bottom:16px">🚐 RV Quick Menu</h2><div class="tiles" style="grid-template-columns:repeat(3,1fr);gap:10px">${[['☕','Coffee','nearby','coffee'],['🍽️','Food','catpick','food'],['🐕','Dog Stops','catpick','dog'],['🚻','Rest Stops','nearby','rest area truck stop'],['🏨','Hotels','nearby','hotel']].map(([ic,lbl,act,k])=>`<button class="tile" data-act="${act}" ${act==='catpick'?`data-k="${k}"`:`data-q="${k}" data-label="${lbl}"`} data-closesheet="1">${ic}<span>${lbl}</span></button>`).join('')}</div>`)},
   mvup:el=>moveItem(el,-1),mvdn:el=>moveItem(el,1),
   rmplace:el=>{const w=el.dataset.w;if(w==='top')S.shortcuts=S.shortcuts.filter(x=>x!==el.dataset.id);else{const f=S.folders.find(x=>x.id===w);if(f)f.items=f.items.filter(x=>x!==el.dataset.id)}save();render()},
@@ -649,7 +654,7 @@ const ACT={
   custform:el=>{const f=$('#custform');if(f){f.innerHTML=custFormHtml();el.remove();const n=f.querySelector('input');if(n)n.focus()}},
   pasteclip:async()=>{let t='';try{t=await navigator.clipboard.readText()}catch(e){}pasteSheet((t||'').trim());if(!t)setTimeout(()=>{const b=$('#pastebox');if(b)b.focus()},50)},
   saveaddr:()=>{const a=($('#paddr')||{}).value||PASTE.addrs[PASTE.sel]||'';savePlaceSheet({addr:a,emoji:'📍',name:'',cat:'',area:''})},
-  savefound:el=>{let p=null;try{p=JSON.parse(el.dataset.place)}catch(e){}if(!p)return;if(S.favs.some(f=>f.name===p.name&&f.addr&&f.addr===p.addr)){toast(`${p.name} is already in your favorites.`);return}const x={id:uid(),name:p.name,cat:p.cat||'',emoji:catEmoji(p.cat),area:p.area||'',addr:p.addr||'',lat:p.lat,lng:p.lng,note:'',aliases:[],saved:today(),visited:null,visits:[],usual:''};S.favs.push(x);moveTo(x.id,guessFolder(x.cat,x.name));save();render();toast(`⭐ ${p.name} saved to favorites.`);},
+  savefound:el=>{let p=null;try{p=JSON.parse(el.dataset.place)}catch(e){}if(!p)return;if(S.favs.some(f=>f.name===p.name&&f.addr&&f.addr===p.addr)){toast(`${p.name} is already in your favorites.`);return}const x={id:uid(),name:p.name,cat:p.cat||'',emoji:catEmoji(p.cat),area:p.area||'',addr:p.addr||'',lat:p.lat,lng:p.lng,note:'',aliases:[],saved:today(),visited:null,visits:[],usual:''};S.favs.push(x);moveTo(x.id,guessFolder(x.cat,x.name));save();render();toast(`⭐ ${p.name} saved to favorites.`);if(p.thumb)fetchThumb(p.thumb).then(d=>{if(d){x.thumb=d;save()}});},
   typeask:()=>{openAsk();paintLayer();const i=$('.askfoot input');if(i)i.focus()},
   savepl:()=>{const p=ctx.place;if(p)savePlaceSheet({name:p.name,cat:p.cat,area:p.area,addr:p.addr,emoji:p.emoji||'📍'})},
   resultid:el=>{const x=fav(el.dataset.id);if(x)resultSheet(x)},
