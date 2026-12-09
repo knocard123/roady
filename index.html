@@ -883,7 +883,11 @@ function trioRow(){
     const inner=`${art[h.emoji]?`<img src="${art[h.emoji]}" alt="">`:`<span class="emoji dem">${esc(h.emoji)}</span>`}<span class="dl">${esc(h.name)}</span><small>${h.addr?'Tap to go':'Set address'}</small>`;
     return h.addr?goLink({name:h.name,addr:h.addr},'tribtn',inner,{}).replace('<a ','<a data-lp="1" '):`<button class="tribtn" data-lp="1" data-act="edithot" data-id="${h.id}">${inner}</button>`;
   }).join('');
-  return `<div class="trio">${hot}<button class="tribtn" data-act="tab" data-t="favs"><img src="${UI.fav}" alt=""><span class="dl">Favorites</span><small>${S.favs.length} saved</small></button></div>`;
+  const rv=S.hot.find(h=>h.id==='rv');
+  const third=rv
+    ?`<button class="tribtn" data-act="rvmenu"><span class="emoji dem">🚐</span><span class="dl">RV</span><small>Quick menu</small></button>`
+    :`<button class="tribtn" data-act="tab" data-t="favs"><img src="${UI.fav}" alt=""><span class="dl">Favorites</span><small>${S.favs.length} saved</small></button>`;
+  return `<div class="trio">${hot}${third}</div>`;
 }
 let WX=null;
 const WMO=(c,day=1)=>c===0?(day?'Sunny':'Clear'):c<=2?'Partly Cloudy':c===3?'Cloudy':c<=48?'Foggy':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':'Storms';
