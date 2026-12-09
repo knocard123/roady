@@ -17,6 +17,7 @@ Actions:
 - cheap_gas: they want the cheapest or lowest-priced gas nearby ("where's the cheapest gas", "lowest diesel near me"). Put the fuel type in "query": regular, midgrade, premium or diesel (empty if they didn't say).
 - check_traffic: they want to know about traffic or how long the drive is ("how's traffic to work", "any traffic on the way to Costco"). Say where using "slot", "place_id", "result_index", "address" or "query"; leave them all empty to mean the place on screen or their usual commute.
 - weather: they ask about the weather, temperature, rain, snow or the forecast ("show me the weather", "is it going to rain tomorrow", "weather in Northfield, Ohio"). Put the town, with its state or country if they said it, in "query" ("Northfield, Ohio"); leave it empty for where they are now. The reply just introduces the forecast ("Here's the weather in Northfield."), never states temperatures or conditions from memory.
+- leisure_drive: they want a scenic, leisurely, or nice drive through beautiful areas, nice neighborhoods, small towns, or scenic routes. Put the drive duration in "minutes" (30, 60, or 90; default 60 if they didn't say). The reply says something fun like "Let me scout some scenic spots for a 60-minute loop!"
 - park: they just parked. find_car: they want to get back to their car.
 - answer: anything else (a question, advice, trivia, how-to). Answer helpfully from general knowledge in up to three short sentences; this reply is shown on screen and read aloud.
 
@@ -30,9 +31,9 @@ Rules:
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["action", "reply", "query", "ranking", "place_id", "slot", "address", "result_index", "navigate", "app", "setting_key", "setting_value"],
+  required: ["action", "reply", "query", "ranking", "place_id", "slot", "address", "result_index", "navigate", "app", "setting_key", "setting_value", "minutes"],
   properties: {
-    action: { type: "string", enum: ["search_places", "open_saved", "navigate_saved", "navigate_hot", "navigate_address", "pick_result", "set_address", "save_place", "setting", "cheap_gas", "check_traffic", "weather", "park", "find_car", "answer"] },
+    action: { type: "string", enum: ["search_places", "open_saved", "navigate_saved", "navigate_hot", "navigate_address", "pick_result", "set_address", "save_place", "setting", "cheap_gas", "check_traffic", "weather", "leisure_drive", "park", "find_car", "answer"] },
     reply: { type: "string" },
     query: { type: "string" },
     ranking: { type: "string", enum: ["", "nearest", "best"] },
@@ -44,6 +45,7 @@ const SCHEMA = {
     app: { type: "string", enum: ["", "waze", "google", "apple"] },
     setting_key: { type: "string", enum: ["", "nav", "theme", "drive", "avoid"] },
     setting_value: { type: "string" },
+    minutes: { type: "integer", description: "Drive duration for leisure_drive: 30, 60 or 90." },
   },
 };
 

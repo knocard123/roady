@@ -153,7 +153,7 @@ function trafficSheet(dest){
 const fmtDur=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
 function homeScreen(){
   const recent=RECENT_CATS.map(c=>{const n=visitCount(c);return c.k==='gas'?tile(UI.gas,'Gas','Lowest','data-act="cheapgas"'):c.k==='food'||c.k==='shop'?tile(UI[c.k],c.label,c.k==='food'?'Pick a kind':'Pick a kind',`data-act="catpick" data-k="${c.k}"`):tile(UI[c.k],c.label,n?`${n} visit${n>1?'s':''}`:'Nearby',`data-act="nearby" data-q="${esc(c.q)}" data-label="${esc(c.label)}"`)}).join('');
-  const mine=[[UI.fav,'Favorites','data-act="tab" data-t="favs"'],[UI.saved,'Saved Places','data-act="customize"'],[UI.routes,'My Routes','data-act="tab" data-t="trips"'],[UI.hotel,'Hotels','data-act="nearby" data-q="hotels" data-label="Hotels"'],[UI.travel,'Travel','data-act="planner"']].map(([i,l,a])=>tile(i,l,'',a)).join('');
+  const mine=[[UI.fav,'Favorites','data-act="tab" data-t="favs"'],[UI.saved,'Saved Places','data-act="customize"'],[UI.routes,'My Routes','data-act="tab" data-t="trips"'],[UI.park,'Leisure Drive','data-act="leisuredrive"'],[UI.travel,'Travel','data-act="planner"']].map(([i,l,a])=>tile(i,l,'',a)).join('');
   return `${wxPill()}<header class="hero"><img src="${UI.hero}" alt="Roady, your driving co-pilot"><button class="burger" data-act="drawer" aria-label="Menu">${ic('menu')}</button><div class="hfade"></div></header>
   <form class="askbar" data-form="ask"><div class="askl"><div class="askrow">${ic('search','asks')}<span class="vdiv"></span><input id="askq" name="q" autocomplete="off" enterkeyhint="go" placeholder="Ask Roady anything" aria-label="Ask Roady anything"></div>${waveHtml()}</div><button type="button" class="bigmic" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button></form>
   <button class="pastebtn" data-act="pasteclip">📋 Paste an address from a text</button>
@@ -282,6 +282,14 @@ function cardHtml(c){
   if(c.k==='fuelpick'){
     if(c.done)return '';
     return `<div class="fuelbig">${FUELS.map(([k,l])=>`<button class="${S.fuel===k?'last':''}" data-act="fuelgo" data-k="${k}">${l}${S.fuel===k?'<small>Last time</small>':''}</button>`).join('')}</div>`;
+  }
+  if(c.k==='ldpick'){
+    if(c.done)return '';
+    return `<div class="ldpick"><p class="cap" style="margin:0 0 10px">How long do you want to drive?</p><div class="ldtimebts">${[30,60,90].map(m=>`<button class="btn primary" data-act="ldgo" data-mins="${m}">${m} min</button>`).join('')}</div></div>`;
+  }
+  if(c.k==='ldroute'){
+    const app=sessionNav||S.nav;
+    return `<div class="card ldroute stack">${c.spots.map((s,i)=>`<div class="ldstop"><div class="ldsthead"><span class="ldnum">${i+1}</span><span class="ldname">${esc(s.name)}</span></div>${s.type?`<div class="cap" style="padding-left:32px;margin-bottom:4px">${esc(s.type)}${s.rating?` · ★ ${s.rating.toFixed(1)} (${s.reviews.toLocaleString()})`:''}</div>`:''}<div class="pacts" style="padding:4px 0 0 32px">${s.lat&&s.lng?goLink({name:s.name,addr:s.addr,lat:s.lat,lng:s.lng},'btn secondary sm',`${glyphInline(app)} Directions`,{app}):''}</div></div>`).join('')}</div>`;
   }
   if(c.k==='go')return `<div class="card stack" style="padding:14px"><div class="row"><span class="circle emoji">${esc(c.emoji||'📍')}</span><div class="grow"><div class="h3 ell">${esc(c.dest.name)}</div><div class="cap">${esc(c.note||'')}</div></div></div>${goLink(c.dest,'btn primary block',`${glyphInline(c.app||S.nav)} Open ${NAVS[c.app||S.nav].name}`,{id:c.id,app:c.app})}<div class="row"><button class="btn secondary grow sm" data-act="resultid" data-id="${c.id||''}">Details</button><button class="btn secondary grow sm" data-act="chooser" data-dest='${esc(JSON.stringify(c.dest))}' data-id="${c.id||''}">Other app</button></div></div>`;
   if(c.k==='pick')return `<div class="card flush">${c.ids.map(id=>{const x=fav(id);return x?`<button class="lrow" data-act="pickgo" data-id="${x.id}"><span class="circle emoji">${esc(x.emoji)}</span><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.area||x.cat)}</div></div><span class="pill go">Select</span></button>`:''}).join('')}</div>`;

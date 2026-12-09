@@ -44,6 +44,10 @@ function localIntent(raw){
   if((m=t.match(/\bestate sales?\b(?:.*?\b(?:in|near|around)\s+(.{2,60}?))?[?.! ]*$/i)))return{type:'estate',place:m[1]&&!/^(me|here|my area|this area)$/i.test(m[1].trim())?m[1].trim():''};
   if(/^(?:(?:hey |ok |okay )?(?:roady[, ]*)?)?(?:(?:can you |could you |please )?(?:show|give|get|tell) me |what'?s |how'?s |check )?(?:the |today'?s )?(?:weather|forecast|temperature)(?:\s+(?:like|forecast|today|now|outside|right now))?(?:\s+(?:in|for|at|near|around)\s+(.{2,60}?))?[?.! ]*$/.test(l)){
     m=t.match(/\b(?:in|for|at|near|around)\s+(.{2,60}?)[?.! ]*$/i);return{type:'weather',place:m&&!/^(here|me|my area|this area)$/i.test(m[1])?m[1].trim():''}}
+  if(/\b(leisure\s*drive|scenic\s*(drive|route)|nice\s*(drive|ride)|beautiful\s*drive|leisurely\s*(drive|ride)|go\s*for\s*a\s*(drive|ride))\b/i.test(l)){
+    const mins=(/\b(90|ninety)[- ]?min/i.test(l)?90:/\b(30|thirty)[- ]?min/i.test(l)?30:60);
+    return{type:'leisure',mins};
+  }
   if((m=l.match(/\b(make|set|change)\b.*\b(waze|google maps|apple maps)\b.*\b(default|preferred|main)/)))return{type:'setting',k:'nav',v:appKey(m[2])};
   if(/\b(turn on|enable|start|use|switch to|activate)\b.*drive mode|^drive mode( on)?$/.test(l))return{type:'setting',k:'drive',v:true};
   if(/\b(turn off|disable|exit|stop|leave)\b.*drive mode|drive mode off/.test(l))return{type:'setting',k:'drive',v:false};
@@ -324,6 +328,7 @@ async function runAI(o,text){
     if(!d){addMsg('a','Where to? Say “traffic to work” or name a place.');return}
     addMsg('a',reply||`Checking traffic to ${d.name}.`);say(reply||`Checking traffic to ${d.name}.`);trafficSheet(d);return}
   case'weather':return showWeather(o.query||'',reply);
+  case'leisure_drive':return leisureDrive(o.minutes||60);
   case'park':return runIntent({type:'park'},text);
   case'find_car':return runIntent({type:'backcar'},text);
   }
@@ -331,7 +336,7 @@ async function runAI(o,text){
 }
 
 /* ---- run an intent ---- */
-const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr','weather','estate'].includes(a.type)||(a.type==='nav'&&a.hot));
+const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr','weather','estate','leisure'].includes(a.type)||(a.type==='nav'&&a.hot));
 /* search history: what you asked, when, and the city you were in */
 function searchLabel(q){
   const c=cleanQuery(q);if(!c)return q.slice(0,40);
@@ -396,6 +401,7 @@ async function runIntent(a,text){
   case'park':return doPark();
   case'weather':return showWeather(a.place,'');
   case'estate':return estateSales(a.place);
+  case'leisure':return leisureDrive(a.mins||60);
   case'backcar':{
     const p=S.parked;
     if(p&&p.lat!=null){addMsg('a','Starting a walk back to your car.');go('handoff',{dest:{name:'My parked car',lat:p.lat,lng:p.lng},app:S.nav,walk:true,note:'Walking directions'})}
@@ -571,6 +577,13 @@ const ACT={
   catpick:el=>{const cat=el.dataset.k,l=cat==='food'?'Restaurants':'Shopping';if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch(l+' near me');addMsg('u',l+' near me');const q=cat==='food'?'What are you in the mood for?':'What kind of shopping?';addMsg('a',q,[{k:'catpick',cat}]);say(q);render()},
   catmode:el=>{CATMODE=el.dataset.v;try{localStorage.setItem('roady.catmode',CATMODE)}catch(e){}paintLayer();if(cur().s==='chat')render()},
   catgo:el=>{const cat=el.dataset.cat,[l,q]=CATS[cat][+el.dataset.i],c=openCard('catpick');if(c)c.done=true;addMsg('u',l);if(q==='__estate'){estateSales('');return}placesSearch(q,false,l,'',cat==='food'&&CATMODE==='best')},
+  leisuredrive:()=>{
+    if(!ASKOPEN&&cur().s!=='chat')openAsk();
+    logSearch('Leisure drive');addMsg('u','Leisure drive');
+    const q='How long do you want to drive?';
+    addMsg('a',q,[{k:'ldpick'}]);say(q);render();
+  },
+  ldgo:el=>{const c=openCard('ldpick');if(c)c.done=true;leisureDrive(+el.dataset.mins)},
   fuelgo:el=>{const c=openCard('fuelpick');if(c)c.done=true;const k=el.dataset.k;addMsg('u',(FUELS.find(f=>f[0]===k)||FUELS[0])[1]);cheapGas('','',k)},
   cfno:()=>{const c=openCard('confirm');if(c)c.done='no';PEND=null;addMsg('a','Okay, I won’t open it. Where to instead?');say('Okay. Where to instead?');render()},
   gasfuel:el=>{S.fuel=el.dataset.k;save();paintLayer()},
@@ -1113,6 +1126,53 @@ const CATS={
   food:[['All restaurants','restaurants'],['Italian','Italian restaurant'],['Fast food','fast food'],['Mexican','Mexican restaurant'],['Asian','Asian restaurant'],['American','American restaurant'],['Breakfast','breakfast restaurant'],['Seafood','seafood restaurant'],['Steakhouse','steakhouse'],['BBQ','BBQ restaurant']],
   shop:[['All shopping','shopping'],['Estate sales','__estate'],['Antiques','antique store'],['Outlets','outlet mall'],['Small-town Main Street','historic downtown shopping district'],['Thrift & resale','thrift store'],['Malls','shopping mall'],['Home & furniture','furniture store']]
 };
+
+/* ---- leisure drive: find scenic spots within a chosen drive radius ---- */
+const LD_RADIUS={30:12000,60:24000,90:40000};
+async function leisureDrive(mins){
+  if(!ASKOPEN&&cur().s!=='chat')openAsk();
+  const c=openCard('ldpick');if(c)c.done=true;
+  addMsg('u',`${mins}-minute leisure drive`);
+  const busy=addMsg('a','',[]);busy.busy=true;render();
+  const pos=await getPos()||(WX?{lat:WX.lat,lng:WX.lng}:null);
+  if(!pos||!GAPI_KEY){
+    convo.splice(convo.indexOf(busy),1);
+    addMsg('a','I need your location to plan a leisure drive. Allow location, then try again.');render();return;
+  }
+  const radius=LD_RADIUS[mins]||LD_RADIUS[60];
+  const flds='places.id,places.displayName,places.shortFormattedAddress,places.rating,places.userRatingCount,places.location,places.primaryTypeDisplayName';
+  let all=[];
+  for(const q of['scenic park nature arboretum garden waterfront lake preserve','historic downtown charming boutique shopping small town']){
+    try{
+      const r=await fetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',
+        headers:{'Content-Type':'application/json','X-Goog-Api-Key':GAPI_KEY,'X-Goog-FieldMask':flds},
+        body:JSON.stringify({textQuery:q,maxResultCount:10,locationBias:{circle:{center:{latitude:pos.lat,longitude:pos.lng},radius}}})});
+      const d=await r.json();if(d.places)all.push(...d.places);
+    }catch(e){}
+  }
+  /* dedupe by name, filter to radius, bayesian sort, top 4 */
+  const seen=new Set();
+  all=all.filter(p=>{
+    const n=(p.displayName&&p.displayName.text)||'';
+    if(seen.has(n))return false;seen.add(n);
+    return p.location&&miles(pos,{lat:p.location.latitude,lng:p.location.longitude})<=(radius/1609.34)&&(p.rating||0)>=3.8&&(p.userRatingCount||0)>=10;
+  });
+  all.sort((a,b)=>{const sc=p=>((p.rating||0)*(p.userRatingCount||0)+4*50)/((p.userRatingCount||0)+50);return sc(b)-sc(a)});
+  all=all.slice(0,4);
+  convo.splice(convo.indexOf(busy),1);
+  if(!all.length){addMsg('a',`No scenic spots found within a ${mins}-minute drive. Try 60 or 90 minutes.`);render();return}
+  const spots=all.map(p=>({
+    name:(p.displayName&&p.displayName.text)||'',
+    addr:p.shortFormattedAddress||'',
+    lat:p.location&&p.location.latitude,
+    lng:p.location&&p.location.longitude,
+    rating:p.rating||0,
+    reviews:p.userRatingCount||0,
+    type:(p.primaryTypeDisplayName&&p.primaryTypeDisplayName.text)||''
+  }));
+  const reply=`Here are ${spots.length} scenic ${spots.length===1?'stop':'stops'} for a ${mins}-minute loop near you.`;
+  addMsg('a',reply,[{k:'ldroute',spots,mins}]);say(reply);render();
+}
 
 /* ---- estate sales: EstateSales.NET has no public feed and doesn't allow collecting its listings,
    so Roady opens its page for your ZIP (about 30 miles) or for a city you name ---- */
