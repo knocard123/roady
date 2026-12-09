@@ -17,6 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 <style>
 /* Roady design language: soft blue-gray canvas, white rounded cards, one gradient action card per screen. Layout: phone column, scroll area + fixed tab bar. */
 :root{
@@ -535,7 +536,40 @@ try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
 if(!S||S.v!==1)S=seed();
 if(!Array.isArray(S.searches))S.searches=[];
 let persistOK=true;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){persistOK=false}}
+
+const SB_URL='https://mpwayljulacysqktaafc.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wd2F5bGp1bGFjeXNxa3RhYWZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAxMDU1MTQsImV4cCI6MjEwNTY4MTUxNH0.BwUQ7jDllfVVZCEB6sjvewIouGzInWEkL_YCXqYdNfg';
+const DID_KEY='roady.did';
+let sbClient=null,deviceId='';
+try{
+  deviceId=localStorage.getItem(DID_KEY);
+  if(!deviceId){deviceId=crypto.randomUUID?crypto.randomUUID():'d-'+uid()+uid();localStorage.setItem(DID_KEY,deviceId)}
+  if(typeof supabase!=='undefined')sbClient=supabase.createClient(SB_URL,SB_KEY);
+}catch(e){}
+
+let _saveTimer=null;
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){persistOK=false}
+  if(sbClient&&deviceId){clearTimeout(_saveTimer);_saveTimer=setTimeout(cloudSave,2000)}
+}
+async function cloudSave(){
+  if(!sbClient||!deviceId)return;
+  try{await sbClient.from('roady_state').upsert({device_id:deviceId,state:S,updated_at:new Date().toISOString()},{onConflict:'device_id'})}catch(e){}
+}
+async function cloudLoad(){
+  if(!sbClient||!deviceId)return;
+  try{
+    const{data}=await sbClient.from('roady_state').select('state,updated_at').eq('device_id',deviceId).maybeSingle();
+    if(data&&data.state&&data.state.v===1){
+      const local=localStorage.getItem(KEY);
+      const localT=local?JSON.parse(local)._cloudT||0:0;
+      const cloudT=new Date(data.updated_at).getTime();
+      if(cloudT>localT){S=data.state;S._cloudT=cloudT;save();if(typeof render==='function')render()}
+    }
+  }catch(e){}
+}
+setTimeout(cloudLoad,500);
+
 const fav=id=>S.favs.find(x=>x.id===id);
 const hotN=()=>S.hot.slice(0,4);
 
