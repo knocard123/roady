@@ -445,11 +445,15 @@ label.lbl{display:block;font-size:13px;font-weight:600;color:var(--body);margin:
 .tcheck{flex:none;background:#fff;color:#1D4ED8;font-weight:900;font-size:15px;border-radius:999px;padding:8px 16px;box-shadow:0 2px 6px rgba(15,27,61,.15)}
 
 /* cheapest gas list */
-.gasrow{display:flex;align-items:center;gap:10px;padding:10px 12px}
-.gasrow+.gasrow{border-top:1px solid var(--div)}
-.gasmain{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;color:var(--ink)}
-.gasprice{flex:none;width:74px;text-align:center;font-size:21px;font-weight:900;color:var(--ink);background:var(--tint);border-radius:14px;padding:8px 0 6px;line-height:22px}
-.gasprice small{display:block;font-size:10px;font-weight:700;color:var(--cap);text-transform:uppercase;letter-spacing:.03em}
+.gasrow{padding:14px 14px 6px}
+.gasrow:not(:first-child){border-top:1px solid var(--div)}
+.gasmain{display:flex;align-items:center;gap:14px;flex:1;min-width:0;text-align:left;color:var(--ink)}
+.gasmain .pinfo{display:flex;flex-direction:column;gap:2px;min-width:0}
+.gasmain .pname{font-size:17px;font-weight:800;line-height:22px}
+.gasmain .pmeta{font-size:13px;color:var(--cap);line-height:18px}
+.gasmain .paddr{font-size:13px;color:var(--body);line-height:18px}
+.gasprice{flex:none;width:82px;text-align:center;font-size:28px;font-weight:900;color:var(--ink);background:var(--tint);border-radius:16px;padding:10px 4px 8px;line-height:28px}
+.gasprice small{display:block;font-size:11px;font-weight:700;color:var(--cap);text-transform:uppercase;letter-spacing:.03em;margin-top:2px}
 .gasprice.best{background:#DCFCE7;color:#15803D}
 
 /* gas: fuel type buttons, headline, add stop */
@@ -457,14 +461,10 @@ label.lbl{display:block;font-size:13px;font-weight:600;color:var(--body);margin:
 .fueltabs button{min-height:40px;border-radius:12px;font-weight:800;font-size:14px;color:var(--body)}
 .fueltabs button.on{background:var(--b500);color:#fff;box-shadow:0 4px 10px rgba(59,130,246,.35)}
 .fueltabs button[disabled]{opacity:.35}
-.gashead{font-size:15px;font-weight:700;color:var(--ink);padding:2px 4px}
-.gashead b{color:#15803D;font-weight:900}
-.gasrow{padding-bottom:4px}
-.gasacts{display:flex;gap:8px;padding:0 12px 12px 98px}
-.gasacts .btn{min-height:42px;border-radius:12px;font-size:15px}
-.gasrow:not(:first-child){border-top:1px solid var(--div)}
-.gasrow+.gasrow{border-top:0}
-.gasacts .btn{white-space:nowrap;padding:0 12px}
+.gashead{font-size:16px;font-weight:700;color:var(--ink);padding:4px 4px 2px}
+.gashead b{color:#15803D;font-weight:900;font-size:18px}
+.gasacts{display:flex;gap:8px;padding:4px 14px 14px}
+.gasacts .btn{min-height:44px;border-radius:12px;font-size:15px;flex:1;white-space:nowrap;padding:0 14px}
 
 /* paste an address */
 .pastebtn{display:flex;align-items:center;justify-content:center;gap:6px;width:calc(100% - 24px);margin:10px 12px 0;min-height:40px;border-radius:999px;background:var(--surface);border:1px dashed #9DB8E6;color:var(--b600);font-weight:800;font-size:15px}
