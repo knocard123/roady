@@ -180,7 +180,7 @@ function askHtml(){
   const body=ms.map(m=>m.r==='u'?`<div class="askq">“${esc(m.t)}”</div>`:`${m.busy?`<div class="bubble a thinking">${truckRoadHtml()}<span class="cap">Roady is looking…</span></div>`:`<div class="bubble a">${esc(m.t)}</div>`}${(m.cards||[]).map(cardHtml).join('')}`).join('');
   return `<div class="scrim" data-act="closeask"></div><div class="askmodal" role="dialog" aria-label="Roady's answer"><div class="row between askhead"><div class="row" style="gap:10px">${logoImg('dlogo')}<div class="h3">Roady</div></div><button class="iconbtn sm" data-act="closeask" aria-label="Close">${ic('close')}</button></div>
   <div class="askbody">${body}</div>
-  <form class="askfoot" data-form="ask"><input class="input grow" name="q" autocomplete="off" enterkeyhint="go" placeholder="Ask a follow-up" aria-label="Ask a follow-up"><button type="button" class="bigmic sm" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button></form></div>`;
+  <form class="askfoot" data-form="ask"><input class="input grow" name="q" autocomplete="off" enterkeyhint="go" placeholder="${ms.length?'Ask a follow-up':'Type anything to Roady'}" aria-label="Type to Roady"><button type="button" class="bigmic sm" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button></form></div>`;
 }
 
 /* ---- template selector (06) ---- */
