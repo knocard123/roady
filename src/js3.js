@@ -44,6 +44,8 @@ function localIntent(raw){
   if((m=t.match(/\bestate sales?\b(?:.*?\b(?:in|near|around)\s+(.{2,60}?))?[?.! ]*$/i)))return{type:'estate',place:m[1]&&!/^(me|here|my area|this area)$/i.test(m[1].trim())?m[1].trim():''};
   if(/^(?:(?:hey |ok |okay )?(?:roady[, ]*)?)?(?:(?:can you |could you |please )?(?:show|give|get|tell) me |what'?s |how'?s |check )?(?:the |today'?s )?(?:weather|forecast|temperature)(?:\s+(?:like|forecast|today|now|outside|right now))?(?:\s+(?:in|for|at|near|around)\s+(.{2,60}?))?[?.! ]*$/.test(l)){
     m=t.match(/\b(?:in|for|at|near|around)\s+(.{2,60}?)[?.! ]*$/i);return{type:'weather',place:m&&!/^(here|me|my area|this area)$/i.test(m[1])?m[1].trim():''}}
+  if(/\b(dog\s*(stops?|parks?|friendly\s*parks?)|find.*dogs?|parks?\s*(for\s*)?dogs?)\b/i.test(l))return{type:'catpick',cat:'dog'};
+  if(/\b(rest\s*(stop|area|station)|truck\s*stop|highway\s*rest|place\s*to\s*(rest|sleep|pull\s*over))\b/i.test(l))return{type:'stops',q:'rest area truck stop'};
   if(/\b(leisure\s*drive|scenic\s*(drive|route)|nice\s*(drive|ride)|beautiful\s*drive|leisurely\s*(drive|ride)|go\s*for\s*a\s*(drive|ride))\b/i.test(l)){
     const mins=(/\b(90|ninety)[- ]?min/i.test(l)?90:/\b(30|thirty)[- ]?min/i.test(l)?30:60);
     return{type:'leisure',mins};
@@ -336,7 +338,7 @@ async function runAI(o,text){
 }
 
 /* ---- run an intent ---- */
-const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr','weather','estate','leisure'].includes(a.type)||(a.type==='nav'&&a.hot));
+const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr','weather','estate','leisure','catpick'].includes(a.type)||(a.type==='nav'&&a.hot));
 /* search history: what you asked, when, and the city you were in */
 function searchLabel(q){
   const c=cleanQuery(q);if(!c)return q.slice(0,40);
@@ -402,6 +404,7 @@ async function runIntent(a,text){
   case'weather':return showWeather(a.place,'');
   case'estate':return estateSales(a.place);
   case'leisure':return leisureDrive(a.mins||60);
+  case'catpick':{const cat=a.cat||'dog';const l=cat==='food'?'Restaurants':cat==='dog'?'Dog Stops':'Shopping';if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch(l+' near me');addMsg('u',l+' near me');const q=cat==='food'?'What are you in the mood for?':cat==='dog'?'What kind of stop?':'What kind of shopping?';addMsg('a',q,[{k:'catpick',cat}]);say(q);render();return}
   case'backcar':{
     const p=S.parked;
     if(p&&p.lat!=null){addMsg('a','Starting a walk back to your car.');go('handoff',{dest:{name:'My parked car',lat:p.lat,lng:p.lng},app:S.nav,walk:true,note:'Walking directions'})}
@@ -574,7 +577,7 @@ const ACT={
   menudrive:()=>{S.drive=!S.drive;save();LAYER='';render();toast(S.drive?'Drive Mode is on. Bigger buttons, fewer distractions.':'Drive Mode is off.')},
   menuplans:()=>setTab('trips'),
   cheapgas:()=>fuelPick('Lowest gas near me'),
-  catpick:el=>{const cat=el.dataset.k,l=cat==='food'?'Restaurants':'Shopping';if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch(l+' near me');addMsg('u',l+' near me');const q=cat==='food'?'What are you in the mood for?':'What kind of shopping?';addMsg('a',q,[{k:'catpick',cat}]);say(q);render()},
+  catpick:el=>{const cat=el.dataset.k,l=cat==='food'?'Restaurants':cat==='dog'?'Dog Stops':'Shopping';if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch(l+' near me');addMsg('u',l+' near me');const q=cat==='food'?'What are you in the mood for?':cat==='dog'?'What kind of stop?':'What kind of shopping?';addMsg('a',q,[{k:'catpick',cat}]);say(q);render()},
   catmode:el=>{CATMODE=el.dataset.v;try{localStorage.setItem('roady.catmode',CATMODE)}catch(e){}paintLayer();if(cur().s==='chat')render()},
   catgo:el=>{const cat=el.dataset.cat,[l,q]=CATS[cat][+el.dataset.i],c=openCard('catpick');if(c)c.done=true;addMsg('u',l);if(q==='__estate'){estateSales('');return}placesSearch(q,false,l,'',cat==='food'&&CATMODE==='best')},
   leisuredrive:()=>{
@@ -1124,7 +1127,8 @@ function aiTrouble(why){
 let CATMODE=(()=>{try{return localStorage.getItem('roady.catmode')||'near'}catch(e){return 'near'}})();
 const CATS={
   food:[['All restaurants','restaurants'],['Italian','Italian restaurant'],['Fast food','fast food'],['Mexican','Mexican restaurant'],['Asian','Asian restaurant'],['American','American restaurant'],['Breakfast','breakfast restaurant'],['Seafood','seafood restaurant'],['Steakhouse','steakhouse'],['BBQ','BBQ restaurant']],
-  shop:[['All shopping','shopping'],['Estate sales','__estate'],['Antiques','antique store'],['Outlets','outlet mall'],['Small-town Main Street','historic downtown shopping district'],['Thrift & resale','thrift store'],['Malls','shopping mall'],['Home & furniture','furniture store']]
+  shop:[['All shopping','shopping'],['Estate sales','__estate'],['Antiques','antique store'],['Outlets','outlet mall'],['Small-town Main Street','historic downtown shopping district'],['Thrift & resale','thrift store'],['Malls','shopping mall'],['Home & furniture','furniture store']],
+  dog:[['🐕 Dog Parks','dog park'],['🌳 Parks','park'],['🏫 Schools','school athletic field']]
 };
 
 /* ---- leisure drive: find scenic spots within a chosen drive radius ---- */
