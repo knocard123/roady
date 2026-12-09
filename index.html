@@ -768,7 +768,7 @@ const destOf=x=>({name:x.name,addr:x.addr||'',area:x.area||'',lat:x.lat,lng:x.ln
 /* A tappable "Go" anchor. data-trip records the trip when tapped (we never claim the app opened). */
 function goLink(dest,cls,label,o={}){
   const app=o.app||sessionNav||S.nav;
-  return `<a class="${cls}" href="${esc(navUrl(app,dest,o))}" target="_blank" rel="noopener" data-trip="${esc(JSON.stringify({name:dest.name,addr:dest.addr||'',area:dest.area||'',app,id:o.id||'',cat:dest.cat||''}))}">${label}</a>`;
+  return `<a class="${cls}" href="${esc(navUrl(app,dest,o))}" target="_blank" rel="noopener" data-trip="${esc(JSON.stringify({name:dest.name,addr:dest.addr||'',area:dest.area||'',app,id:o.id||'',cat:dest.cat||''}))}" ${o.extra||''}>${label}</a>`;
 }
 function recordTrip(t){
   S.recents=S.recents.filter(r=>r.name!==t.name);
@@ -2018,7 +2018,7 @@ function showCatSheet(label,re,searchBtn,defaultEmoji){
   const savedNames=new Set(saved.map(x=>x.name));
   const recent=S.recents.filter(r=>!savedNames.has(r.name)&&re.test((r.cat||'')+(r.name||'')+(r.area||''))).slice(0,6);
   if(!saved.length&&!recent.length)return false;
-  const tileHtml=x=>x.addr?goLink(destOf(x),'app',`${x.thumb?`<img src="${x.thumb}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">`:`<span class="ico emoji" style="background:var(--tint)">${esc(x.emoji)}</span>`}<span class="nm">${esc(x.name)}</span>`,{id:x.id}):`<button class="app" data-act="profile" data-id="${x.id}">${x.thumb?`<img src="${x.thumb}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">`:`<span class="ico emoji" style="background:var(--tint)">${esc(x.emoji)}</span>`}<span class="nm">${esc(x.name)}</span></button>`;
+  const tileHtml=x=>x.addr?goLink(destOf(x),'app',`${x.thumb?`<img src="${x.thumb}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">`:`<span class="ico emoji" style="background:var(--tint)">${esc(x.emoji)}</span>`}<span class="nm">${esc(x.name)}</span>`,{id:x.id,extra:`data-lp data-id="${x.id}"`}):`<button class="app" data-act="profile" data-id="${x.id}" data-lp>${x.thumb?`<img src="${x.thumb}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">`:`<span class="ico emoji" style="background:var(--tint)">${esc(x.emoji)}</span>`}<span class="nm">${esc(x.name)}</span></button>`;
   sheet(`<h2 class="h2" style="margin-bottom:4px">My ${label}</h2>${saved.length?`<p class="cap" style="margin:0 0 14px">${saved.length} saved · tap any to go</p><div class="places" style="grid-template-columns:repeat(3,1fr);gap:10px;margin:0">${saved.map(tileHtml).join('')}</div>`:''}${recent.length?`<div class="shead" style="margin:${saved.length?'20px':0} 0 10px">Recently visited</div><div class="rows">${recent.map(r=>`<div class="lrow"><span class="circle emoji">${esc(r.emoji||defaultEmoji||'📍')}</span><div class="grow"><div class="t ell">${esc(r.name)}</div><div class="s ell">${esc(r.area||'')}</div></div>${r.addr?goLink({name:r.name,addr:r.addr,area:r.area,cat:r.cat},'pill go','GO',{id:r.id||''}):''}${!S.favs.some(f=>f.name===r.name)?`<button class="pill" style="margin-left:4px" data-act="saverecentcat" data-name="${esc(r.name)}" data-addr="${esc(r.addr||'')}" data-area="${esc(r.area||'')}" data-cat="${esc(r.cat||'')}">⭐</button>`:''}</div>`).join('')}</div>`:''}${searchBtn||''}`);
   return true;
 }
@@ -2197,9 +2197,15 @@ const swEnd=()=>{if(!SW)return;const c=SW.c;c.style.transition='';
   c.classList.toggle('open',open);c.style.transform=open?`translateX(-${SWX}px)`:'';SW=null};
 document.addEventListener('pointerup',swEnd);document.addEventListener('pointercancel',()=>{if(SW){SW.moved=false;swEnd();swipeJust=false}});
 
+function placeMgrSheet(id){
+  const x=fav(id);if(!x)return;
+  sheet(`<div style="text-align:center;margin-bottom:16px">${x.thumb?`<img src="${x.thumb}" style="width:64px;height:64px;border-radius:50%;object-fit:cover;margin:0 auto 8px;display:block">`:`<div style="font-size:40px;margin-bottom:8px">${esc(x.emoji)}</div>`}<div class="t" style="font-weight:600">${esc(x.name)}</div>${x.area?`<div class="s">${esc(x.area)}</div>`:''}</div><div class="stack"><button class="btn secondary block" data-act="profile" data-id="${id}" data-closesheet="1">✏️ Edit details</button><button class="btn danger block" data-act="delplace" data-id="${id}" data-closesheet="1">🗑️ Remove from favorites</button><button class="btn secondary block" data-act="closesheet">Cancel</button></div>`);
+}
+
 /* ---- delegated events ---- */
 let lpFlag=false,lpTimer=null;
 document.addEventListener('pointerdown',e=>{lpFlag=false;const el=e.target.closest('[data-lp]');if(!el)return;clearTimeout(lpTimer);lpTimer=setTimeout(()=>{
+  if(el.dataset.id){lpFlag=true;placeMgrSheet(el.dataset.id);return}
   const nm=(el.querySelector('small')?el.textContent:'');const i=[...document.querySelectorAll('[data-lp]')].indexOf(el);const h=hotN()[i];if(h){lpFlag=true;hotSheet(h.id)}},650)},true);
 ['pointerup','pointercancel','pointerleave','scroll'].forEach(ev=>document.addEventListener(ev,()=>clearTimeout(lpTimer),true));
 document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-lp]'))e.preventDefault()});

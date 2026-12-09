@@ -557,8 +557,20 @@ function startCallSim(){
 /* ---- sheets built from forms ---- */
 async function fetchThumb(url){try{const r=await fetch(url);const blob=await r.blob();const img=await createImageBitmap(blob,{resizeWidth:72,resizeHeight:72,resizeQuality:'medium'});const c=document.createElement('canvas');c.width=c.height=72;c.getContext('2d').drawImage(img,0,0);return c.toDataURL('image/jpeg',0.5)}catch{return null}}
 const FOOD_RE=/restaurant|pizza|cafe|coffee|food|grill|diner|steak|sushi|bbq|kitchen|bistro|eatery|taco|burger|bakery|breakfast|italian|mexican|asian|american|seafood/i;
+const HOTEL_RE=/hotel|motel|inn|lodge|suites?|resort|marriott|hilton|hyatt|hampton|best western|comfort inn|drury|courtyard|fairfield/i;
+const GAS_RE=/gas station|gas stop|shell|bp |chevron|exxon|mobil|sunoco|speedway|marathon|meijer gas|kwik trip|pilot travel|flying j|loves travel|casey/i;
+const DOG_RE=/dog park|bark park|dog stop|dog friendly|leash free|pet park|barkway/i;
 function foodFavs(){return S.favs.filter(x=>FOOD_RE.test((x.cat||'')+(x.name||''))).sort((a,b)=>a.name.localeCompare(b.name))}
-function showFoodFavs(){const rests=foodFavs();const savedNames=new Set(rests.map(x=>x.name));const recentRests=S.recents.filter(r=>!savedNames.has(r.name)&&FOOD_RE.test((r.cat||'')+(r.name||'')+(r.area||''))).slice(0,6);if(!rests.length&&!recentRests.length)return false;const tileHtml=x=>x.addr?goLink(destOf(x),'app',`${x.thumb?`<img src="${x.thumb}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">`:`<span class="ico emoji" style="background:var(--tint)">${esc(x.emoji)}</span>`}<span class="nm">${esc(x.name)}</span>`,{id:x.id}):`<button class="app" data-act="profile" data-id="${x.id}">${x.thumb?`<img src="${x.thumb}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">`:`<span class="ico emoji" style="background:var(--tint)">${esc(x.emoji)}</span>`}<span class="nm">${esc(x.name)}</span></button>`;sheet(`<h2 class="h2" style="margin-bottom:4px">My Restaurants</h2>${rests.length?`<p class="cap" style="margin:0 0 14px">${rests.length} saved · tap any to go</p><div class="places" style="grid-template-columns:repeat(3,1fr);gap:10px;margin:0">${rests.map(tileHtml).join('')}</div>`:''}${recentRests.length?`<div class="shead" style="margin:${rests.length?'20px':0} 0 10px">Recently visited</div><div class="rows">${recentRests.map(r=>`<div class="lrow"><span class="circle emoji">${esc(r.emoji||'🍽️')}</span><div class="grow"><div class="t ell">${esc(r.name)}</div><div class="s ell">${esc(r.area||'')}</div></div>${r.addr?goLink({name:r.name,addr:r.addr,area:r.area,cat:r.cat},'pill go','GO',{id:r.id||''}):''}${!S.favs.some(f=>f.name===r.name)?`<button class="pill" style="margin-left:4px" data-act="saverecentfood" data-name="${esc(r.name)}" data-addr="${esc(r.addr||'')}" data-area="${esc(r.area||'')}" data-cat="${esc(r.cat||'')}">⭐</button>`:''}</div>`).join('')}</div>`:''}${!rests.length&&!recentRests.length?'<p class="cap">No saved or recent restaurants yet.</p>':''}<button class="btn secondary block" style="margin-top:20px" data-act="searchmorefood" data-closesheet="1">🔍 Search for more nearby</button>`);return true}
+function showCatSheet(label,re,searchBtn,defaultEmoji){
+  const saved=S.favs.filter(x=>re.test((x.cat||'')+(x.name||''))).sort((a,b)=>a.name.localeCompare(b.name));
+  const savedNames=new Set(saved.map(x=>x.name));
+  const recent=S.recents.filter(r=>!savedNames.has(r.name)&&re.test((r.cat||'')+(r.name||'')+(r.area||''))).slice(0,6);
+  if(!saved.length&&!recent.length)return false;
+  const tileHtml=x=>x.addr?goLink(destOf(x),'app',`${x.thumb?`<img src="${x.thumb}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">`:`<span class="ico emoji" style="background:var(--tint)">${esc(x.emoji)}</span>`}<span class="nm">${esc(x.name)}</span>`,{id:x.id,extra:`data-lp data-id="${x.id}"`}):`<button class="app" data-act="profile" data-id="${x.id}" data-lp>${x.thumb?`<img src="${x.thumb}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">`:`<span class="ico emoji" style="background:var(--tint)">${esc(x.emoji)}</span>`}<span class="nm">${esc(x.name)}</span></button>`;
+  sheet(`<h2 class="h2" style="margin-bottom:4px">My ${label}</h2>${saved.length?`<p class="cap" style="margin:0 0 14px">${saved.length} saved · tap any to go</p><div class="places" style="grid-template-columns:repeat(3,1fr);gap:10px;margin:0">${saved.map(tileHtml).join('')}</div>`:''}${recent.length?`<div class="shead" style="margin:${saved.length?'20px':0} 0 10px">Recently visited</div><div class="rows">${recent.map(r=>`<div class="lrow"><span class="circle emoji">${esc(r.emoji||defaultEmoji||'📍')}</span><div class="grow"><div class="t ell">${esc(r.name)}</div><div class="s ell">${esc(r.area||'')}</div></div>${r.addr?goLink({name:r.name,addr:r.addr,area:r.area,cat:r.cat},'pill go','GO',{id:r.id||''}):''}${!S.favs.some(f=>f.name===r.name)?`<button class="pill" style="margin-left:4px" data-act="saverecentcat" data-name="${esc(r.name)}" data-addr="${esc(r.addr||'')}" data-area="${esc(r.area||'')}" data-cat="${esc(r.cat||'')}">⭐</button>`:''}</div>`).join('')}</div>`:''}${searchBtn||''}`);
+  return true;
+}
+function showFoodFavs(){return showCatSheet('Restaurants',FOOD_RE,`<button class="btn secondary block" style="margin-top:20px" data-act="searchmorefood" data-closesheet="1">🔍 Search for more nearby</button>`,'🍽️')}
 function savePlaceSheet(pre){
   pre=pre||{};
   const ll=pre.lat!=null?`<input type="hidden" name="lat" value="${esc(pre.lat)}"><input type="hidden" name="lng" value="${esc(pre.lng)}">`:'';
@@ -583,6 +595,7 @@ const ACT={
   closeask:()=>{ASKOPEN=false;paintLayer();const aq=$('#askq');if(aq)aq.value=''},
   nearby:el=>{
     const q=el.dataset.q,label=el.dataset.label||q;
+    if(/^hotel$/i.test(q)&&showCatSheet('Hotels',HOTEL_RE,`<button class="btn secondary block" style="margin-top:20px" data-act="nearby" data-q="hotels" data-label="Hotels" data-closesheet="1">🔍 Search for more nearby</button>`,'🏨'))return;
     openAsk();logSearch(`${label} near me`);addMsg('u',`${label} near me`);placesSearch(q,false,q);
   },
   wx:()=>{if(!WX){loadWx(true);return}weatherSheet();if(Date.now()-(WX.at||0)>10*6e4)loadWx(false)},
@@ -602,8 +615,9 @@ const ACT={
     <button class="btn primary block">Save this place</button><div class="cap" style="text-align:center">${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}</div></form>`)},
   menudrive:()=>{S.drive=!S.drive;save();LAYER='';render();toast(S.drive?'Drive Mode is on. Bigger buttons, fewer distractions.':'Drive Mode is off.')},
   menuplans:()=>setTab('trips'),
-  cheapgas:()=>fuelPick('Lowest gas near me'),
-  catpick:el=>{const cat=el.dataset.k;if(cat==='food'&&showFoodFavs())return;const l=cat==='food'?'Restaurants':cat==='dog'?'Dog Stops':'Shopping';if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch(l+' near me');addMsg('u',l+' near me');const q=cat==='food'?'What are you in the mood for?':cat==='dog'?'What kind of stop?':'What kind of shopping?';addMsg('a',q,[{k:'catpick',cat}]);say(q);render()},
+  cheapgas:()=>{if(showCatSheet('Gas Stations',GAS_RE,`<button class="btn secondary block" style="margin-top:20px" data-act="gasnearby" data-closesheet="1">⛽ Find cheapest gas nearby</button>`,'⛽'))return;fuelPick('Lowest gas near me')},
+  gasnearby:()=>fuelPick('Lowest gas near me'),
+  catpick:el=>{const cat=el.dataset.k;if(cat==='food'&&showFoodFavs())return;if(cat==='dog'&&showCatSheet('Dog Stops',DOG_RE,`<button class="btn secondary block" style="margin-top:20px" data-act="nearby" data-q="dog park" data-label="Dog Stops" data-closesheet="1">🔍 Search for more nearby</button>`,'🐕'))return;const l=cat==='food'?'Restaurants':cat==='dog'?'Dog Stops':'Shopping';if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch(l+' near me');addMsg('u',l+' near me');const q=cat==='food'?'What are you in the mood for?':cat==='dog'?'What kind of stop?':'What kind of shopping?';addMsg('a',q,[{k:'catpick',cat}]);say(q);render()},
   catmode:el=>{CATMODE=el.dataset.v;try{localStorage.setItem('roady.catmode',CATMODE)}catch(e){}paintLayer();if(cur().s==='chat')render()},
   catgo:el=>{const cat=el.dataset.cat,[l,q]=CATS[cat][+el.dataset.i],c=openCard('catpick');if(c)c.done=true;addMsg('u',l);if(q==='__estate'){estateSales('');return}placesSearch(q,false,l,'',cat==='food'&&CATMODE==='best')},
   leisuredrive:()=>{
@@ -637,7 +651,8 @@ const ACT={
   delfolder:el=>{S.folders=S.folders.filter(f=>f.id!==el.dataset.id);save();render();toast('Folder removed. Its places are still in your favorites.')},
   unshortcut:el=>{S.shortcuts=S.shortcuts.filter(x=>x!==el.dataset.id);save();render()},
   edithot:el=>hotSheet(el.dataset.id),
-  saverecentfood:el=>{const{name,addr,area,cat}=el.dataset;if(S.favs.some(f=>f.name===name&&f.addr===addr)){toast(`${name} is already saved.`);return}const x={id:uid(),name,cat:cat||'',emoji:catEmoji(cat),area:area||'',addr:addr||'',note:'',aliases:[],saved:today(),visited:null,visits:[],usual:''};S.favs.push(x);moveTo(x.id,guessFolder(cat,name));save();render();toast(`⭐ ${name} saved to favorites.`)},
+  saverecentcat:el=>{const{name,addr,area,cat}=el.dataset;if(S.favs.some(f=>f.name===name&&f.addr===addr)){toast(`${name} is already saved.`);return}const x={id:uid(),name,cat:cat||'',emoji:catEmoji(cat),area:area||'',addr:addr||'',note:'',aliases:[],saved:today(),visited:null,visits:[],usual:''};S.favs.push(x);moveTo(x.id,guessFolder(cat,name));save();render();toast(`⭐ ${name} saved to favorites.`)},
+  saverecentfood:el=>ACT.saverecentcat(el),
   searchmorefood:()=>{if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch('Restaurants near me');addMsg('u','Restaurants near me');addMsg('a','What are you in the mood for?',[{k:'catpick',cat:'food'}]);say('What are you in the mood for?');render()},
   rvmenu:()=>{sheet(`<h2 class="h2" style="margin-bottom:16px">🚐 RV Quick Menu</h2><div class="tiles" style="grid-template-columns:repeat(3,1fr);gap:10px">${[['☕','Coffee','nearby','coffee'],['🍽️','Food','catpick','food'],['🐕','Dog Stops','catpick','dog'],['🚻','Rest Stops','nearby','rest area truck stop'],['🏨','Hotels','nearby','hotel']].map(([ic,lbl,act,k])=>`<button class="tile" data-act="${act}" ${act==='catpick'?`data-k="${k}"`:`data-q="${k}" data-label="${lbl}"`} data-closesheet="1">${ic}<span>${lbl}</span></button>`).join('')}</div>`)},
   mvup:el=>moveItem(el,-1),mvdn:el=>moveItem(el,1),
@@ -730,9 +745,15 @@ const swEnd=()=>{if(!SW)return;const c=SW.c;c.style.transition='';
   c.classList.toggle('open',open);c.style.transform=open?`translateX(-${SWX}px)`:'';SW=null};
 document.addEventListener('pointerup',swEnd);document.addEventListener('pointercancel',()=>{if(SW){SW.moved=false;swEnd();swipeJust=false}});
 
+function placeMgrSheet(id){
+  const x=fav(id);if(!x)return;
+  sheet(`<div style="text-align:center;margin-bottom:16px">${x.thumb?`<img src="${x.thumb}" style="width:64px;height:64px;border-radius:50%;object-fit:cover;margin:0 auto 8px;display:block">`:`<div style="font-size:40px;margin-bottom:8px">${esc(x.emoji)}</div>`}<div class="t" style="font-weight:600">${esc(x.name)}</div>${x.area?`<div class="s">${esc(x.area)}</div>`:''}</div><div class="stack"><button class="btn secondary block" data-act="profile" data-id="${id}" data-closesheet="1">✏️ Edit details</button><button class="btn danger block" data-act="delplace" data-id="${id}" data-closesheet="1">🗑️ Remove from favorites</button><button class="btn secondary block" data-act="closesheet">Cancel</button></div>`);
+}
+
 /* ---- delegated events ---- */
 let lpFlag=false,lpTimer=null;
 document.addEventListener('pointerdown',e=>{lpFlag=false;const el=e.target.closest('[data-lp]');if(!el)return;clearTimeout(lpTimer);lpTimer=setTimeout(()=>{
+  if(el.dataset.id){lpFlag=true;placeMgrSheet(el.dataset.id);return}
   const nm=(el.querySelector('small')?el.textContent:'');const i=[...document.querySelectorAll('[data-lp]')].indexOf(el);const h=hotN()[i];if(h){lpFlag=true;hotSheet(h.id)}},650)},true);
 ['pointerup','pointercancel','pointerleave','scroll'].forEach(ev=>document.addEventListener(ev,()=>clearTimeout(lpTimer),true));
 document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-lp]'))e.preventDefault()});

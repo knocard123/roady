@@ -183,7 +183,7 @@ const destOf=x=>({name:x.name,addr:x.addr||'',area:x.area||'',lat:x.lat,lng:x.ln
 /* A tappable "Go" anchor. data-trip records the trip when tapped (we never claim the app opened). */
 function goLink(dest,cls,label,o={}){
   const app=o.app||sessionNav||S.nav;
-  return `<a class="${cls}" href="${esc(navUrl(app,dest,o))}" target="_blank" rel="noopener" data-trip="${esc(JSON.stringify({name:dest.name,addr:dest.addr||'',area:dest.area||'',app,id:o.id||'',cat:dest.cat||''}))}">${label}</a>`;
+  return `<a class="${cls}" href="${esc(navUrl(app,dest,o))}" target="_blank" rel="noopener" data-trip="${esc(JSON.stringify({name:dest.name,addr:dest.addr||'',area:dest.area||'',app,id:o.id||'',cat:dest.cat||''}))}" ${o.extra||''}>${label}</a>`;
 }
 function recordTrip(t){
   S.recents=S.recents.filter(r=>r.name!==t.name);
