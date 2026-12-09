@@ -752,3 +752,39 @@ async function boot(){
     }).catch(()=>{});
   }
 }
+
+/* ---- address autocomplete: Google Places suggestions under any address field ---- */
+const AC_SEL='input[name="addr"],#paddr,input[data-f="addr"]';
+let acBox=null,acTimer=null,acSeq=0,acInput=null;
+function acHide(){if(acBox){acBox.remove();acBox=null}acInput=null}
+function acShow(inp,items){
+  acHide();if(!items.length)return;
+  acInput=inp;acBox=document.createElement('div');acBox.className='acbox';acBox.setAttribute('role','listbox');
+  const r=inp.getBoundingClientRect();
+  acBox.style.cssText=`left:${r.left}px;top:${r.bottom+4}px;width:${r.width}px`;
+  acBox.innerHTML=items.map(t=>`<button type="button" role="option" class="acopt">${ic('mark')}<span>${esc(t)}</span></button>`).join('');
+  acBox.addEventListener('pointerdown',e=>{
+    const b=e.target.closest('.acopt');if(!b)return;e.preventDefault();
+    inp.value=b.textContent.trim();
+    inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}));
+    acHide();
+  });
+  document.body.appendChild(acBox);
+}
+document.addEventListener('input',e=>{
+  const t=e.target;if(!GAPI_KEY||!t.matches||!t.matches(AC_SEL))return;
+  clearTimeout(acTimer);const q=t.value.trim();
+  if(q.length<3){acHide();return}
+  acTimer=setTimeout(async()=>{
+    const my=++acSeq;
+    try{
+      const body={input:q,includedPrimaryTypes:[],languageCode:'en'};
+      if(LASTPOS)body.locationBias={circle:{center:{latitude:LASTPOS.lat,longitude:LASTPOS.lng},radius:50000}};
+      const r=await fetch('https://places.googleapis.com/v1/places:autocomplete',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':GAPI_KEY},body:JSON.stringify(body)}).then(x=>x.json());
+      if(my!==acSeq||document.activeElement!==t)return;
+      acShow(t,(r.suggestions||[]).map(s=>s.placePrediction&&s.placePrediction.text&&s.placePrediction.text.text).filter(Boolean).slice(0,5));
+    }catch(err){}
+  },300);
+});
+document.addEventListener('focusout',e=>{if(e.target===acInput)setTimeout(acHide,150)});
+document.addEventListener('scroll',acHide,true);

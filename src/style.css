@@ -464,3 +464,9 @@ label.lbl{display:block;font-size:13px;font-weight:600;color:var(--body);margin:
 @keyframes trDrive{0%{transform:translateX(-60px)}100%{transform:translateX(220px)}}
 .bubble.thinking{flex-direction:column;align-items:stretch}
 .bubble.thinking .truck-road{margin:4px 0}
+
+/* address autocomplete dropdown */
+.acbox{position:fixed;z-index:9999;background:var(--surface);border-radius:16px;box-shadow:0 12px 32px rgba(15,27,61,.28);overflow:hidden;border:1px solid var(--div)}
+.acopt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:13px 14px;font-size:15px;line-height:20px;font-weight:600;color:var(--head)}
+.acopt+.acopt{border-top:1px solid var(--div)}
+.acopt .ic{width:18px;height:18px;flex:none;color:var(--b600)}
