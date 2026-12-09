@@ -264,6 +264,15 @@ function profileScreen(){
 /* ---- chat / search (09, 10, 11, 16, 23) ---- */
 const SUGG=["Take me to work","Costco","I parked here","The pizza place in Birmingham","Find a Tim Hortons near me","Make Waze my default","Switch to dark mode"];
 function cardHtml(c){
+  if(c.k==='confirm'){
+    const app=c.app||S.nav,nm=NAVS[app].name;
+    if(c.done)return `<div class="cap" style="padding:0 4px">${c.done==='yes'?'Sent to '+esc(nm)+'.':'Cancelled.'}</div>`;
+    return `<div class="card stack cfcard"><div class="row"><span class="circle emoji">${esc(c.emoji||'📍')}</span><div class="grow"><div class="h3 ell">${esc(c.dest.name)}</div><div class="cap ell">${esc(c.dest.addr||c.dest.area||c.note||'')}</div></div></div>${goLink(c.dest,'btn primary block cfyes',`Yes, open ${nm}`,{id:c.id,app}).replace('<a ','<a data-cf="1" ')}<div class="row"><button class="btn secondary grow cfno" data-act="cfno">No</button><button class="btn secondary grow cfno" data-act="chooser" data-dest='${esc(JSON.stringify(c.dest))}' data-id="${c.id||''}">Other app</button></div><div class="cap" style="text-align:center">Or say “yes” or “no”.</div></div>`;
+  }
+  if(c.k==='fuelpick'){
+    if(c.done)return '';
+    return `<div class="fuelbig">${FUELS.map(([k,l])=>`<button class="${S.fuel===k?'last':''}" data-act="fuelgo" data-k="${k}">${l}${S.fuel===k?'<small>Last time</small>':''}</button>`).join('')}</div>`;
+  }
   if(c.k==='go')return `<div class="card stack" style="padding:14px"><div class="row"><span class="circle emoji">${esc(c.emoji||'📍')}</span><div class="grow"><div class="h3 ell">${esc(c.dest.name)}</div><div class="cap">${esc(c.note||'')}</div></div></div>${goLink(c.dest,'btn primary block',`${glyphInline(c.app||S.nav)} Open ${NAVS[c.app||S.nav].name}`,{id:c.id,app:c.app})}<div class="row"><button class="btn secondary grow sm" data-act="resultid" data-id="${c.id||''}">Details</button><button class="btn secondary grow sm" data-act="chooser" data-dest='${esc(JSON.stringify(c.dest))}' data-id="${c.id||''}">Other app</button></div></div>`;
   if(c.k==='pick')return `<div class="card flush">${c.ids.map(id=>{const x=fav(id);return x?`<button class="lrow" data-act="pickgo" data-id="${x.id}"><span class="circle emoji">${esc(x.emoji)}</span><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.area||x.cat)}</div></div><span class="pill go">Select</span></button>`:''}).join('')}</div>`;
   if(c.k==='link')return `<a class="btn secondary block" href="${esc(c.href)}" target="_blank" rel="noopener">${esc(c.label)}</a>`;

@@ -210,6 +210,11 @@ const money=m=>m?(+m.units||0)+(m.nanos||0)/1e9:null;
 const agoStr=iso=>{const h=Math.round((Date.now()-new Date(iso))/36e5);return h<1?'just now':h<24?h+' h ago':Math.round(h/24)+' d ago'};
 const FUELS=[['REGULAR_UNLEADED','Regular'],['MIDGRADE','Midgrade'],['PREMIUM','Premium'],['DIESEL','Diesel']];
 const fuelKey=q=>{q=String(q||'').toLowerCase();return /diesel/.test(q)?'DIESEL':/premium|super|high/.test(q)?'PREMIUM':/mid|plus/.test(q)?'MIDGRADE':/regular|unleaded/.test(q)?'REGULAR_UNLEADED':null};
+function fuelPick(asked,reply){
+  if(!ASKOPEN&&cur().s!=='chat')openAsk();
+  if(asked){logSearch(asked);addMsg('u',asked)}
+  const q='What kind of gas?';addMsg('a',q,[{k:'fuelpick'}]);say(q);render();
+}
 async function cheapGas(asked,reply,fuel){
   if(fuel)S.fuel=fuel;if(!S.fuel)S.fuel='REGULAR_UNLEADED';
   if(!ASKOPEN)openAsk();
@@ -283,7 +288,7 @@ async function runAI(o,text){
     return runIntent({type:'nav',dest:{name:h.name,addr:h.addr,area:''},emoji:h.emoji,hot:h,app,navVerb:true},text)}
   case'navigate_address':if(o.address)return runIntent({type:'navaddr',addr:o.address,app},text);break;
   case'pick_result':{const p=LAST_PLACES[(o.result_index||1)-1];if(!p){addMsg('a','Which place? Search for it first and I’ll list the closest ones.');return}
-    if(o.navigate){const a2=app||sessionNav||S.nav;addMsg('a',reply||`Opening ${NAVS[a2].name} to ${p.name}.`);say(`Opening ${NAVS[a2].name}.`);go('handoff',{dest:destOf(p),app:a2,id:'',note:o.app?'Just for this trip':''});return}
+    if(o.navigate){const a2=app||sessionNav||S.nav;confirmNav(destOf(p),a2,{note:o.app?'Just for this trip':''});return}
     addMsg('a',reply||`Here’s ${p.name}.`);resultSheet(p);return}
   case'set_address':if(o.slot&&o.address)return runIntent({type:'setaddr',slot:o.slot,addr:o.address},text);break;
   case'save_place':{const p=o.result_index?LAST_PLACES[o.result_index-1]:ctx.place;if(p){savePlaceSheet({name:p.name,cat:p.cat||'',area:p.area||'',addr:p.addr||'',emoji:p.emoji||'📍'});return}break}
@@ -292,7 +297,7 @@ async function runAI(o,text){
     if(k==='theme')return runIntent({type:'setting',k:'theme',v:v==='dark'?'dark':'light'},text);
     if(k==='drive'||k==='avoid')return runIntent({type:'setting',k,v:!/off|false|no|disable/.test(v)},text);
     break}
-  case'cheap_gas':return cheapGas('',reply,fuelKey(o.query));
+  case'cheap_gas':{const f=fuelKey(o.query)||fuelKey(text);return f?cheapGas('',reply,f):fuelPick('',reply)}
   case'check_traffic':{
     const hs=S.hot.find(x=>x.id===o.slot&&x.addr),hc=commuteHot(),pr=o.result_index&&LAST_PLACES[o.result_index-1];
     const d=hs?{name:hs.name,addr:hs.addr}
@@ -323,6 +328,12 @@ function logSearch(q){
   S.searches=S.searches.slice(0,100);save();
 }
 async function handle(text){
+  if(PEND){
+    const l=text.trim().toLowerCase(),c=openCard('confirm');
+    if(/^(yes|yeah|yep|yup|sure|ok|okay|go|do it|let'?s go|correct|right|please)\b/.test(l)){const p=PEND;PEND=null;if(c)c.done='yes';addMsg('u',text);go('handoff',p);return}
+    if(/^(no|nope|cancel|stop|never ?mind|don'?t|wrong)\b/.test(l)){PEND=null;if(c)c.done='no';addMsg('u',text);addMsg('a','Okay, I won’t open it. Where to instead?');say('Okay. Where to instead?');render();return}
+    PEND=null;if(c)c.done='no';
+  }
   logSearch(text);
   if(cur().s==='chat')LAYER='';
   else if(!ASKOPEN)openAsk();
@@ -343,6 +354,15 @@ async function handle(text){
   await runIntent(a,text);
 }
 function appFor(a){return a.app||sessionNav||S.nav}
+/* ask before leaving for another app: a Yes/No card, also answerable by voice */
+let PEND=null;
+function confirmNav(dest,app,o={}){
+  PEND={dest,app,id:o.id||'',note:o.note||''};
+  const q=`Open ${NAVS[app].name} to ${dest.name}?`;
+  addMsg('a',(o.pre||'')+q,[{k:'confirm',dest,app,id:o.id||'',emoji:o.emoji||'📍',note:o.note||''}]);
+  say(q);
+}
+const openCard=k=>{for(let i=convo.length-1;i>=0;i--){const c=(convo[i].cards||[]).find(c=>c.k===k&&!c.done);if(c)return c}return null};
 async function runIntent(a,text){
   switch(a.type){
   case'setting':{
@@ -366,7 +386,7 @@ async function runIntent(a,text){
     else addMsg('a','I don’t have a parked car saved. Say “I parked here” when you leave it.');
     break}
   case'paste':addMsg('a','I found an address in that.',[{k:'paste'}]);pasteSheet(a.text);break;
-  case'navaddr':{const app=appFor(a);addMsg('a',`Opening ${NAVS[app].name} to ${a.addr}.`);say(`Opening ${NAVS[app].name}.`);go('handoff',{dest:{name:a.addr,addr:a.addr,area:''},app,note:a.app?'Just for this trip':''});break}
+  case'navaddr':{const app=appFor(a);confirmNav({name:a.addr,addr:a.addr,area:''},app,{note:a.app?'Just for this trip':''});break}
   case'brief':{const hot=pickHot(a.text||''),hits=findPlaces(a.text||'');const x=hits[0]&&hits[0].s>=3?hits[0].x:null;const name=x?x.name:hot?hot.name:(ctx.place?ctx.place.name:'your trip');addMsg('a',`Here’s a briefing for ${name}.`);go('brief',{name,id:x?x.id:'',arrive:'',mins:''});break}
   case'stops':if(GAPI_KEY)return placesSearch(a.q,false,text);addMsg('a',`Looking for ${a.q} along your route.`);go('stops',{q:a.q});break;
   case'info':{
@@ -389,9 +409,7 @@ async function runIntent(a,text){
     if(x)ctx.place=x;else ctx.place={name:dest.name,addr:dest.addr,area:dest.area,emoji,cat:''};
     if(a.type==='nav'||a.navVerb){
       const app=appFor(a);
-      addMsg('a',`${a.inferred?`That sounds like ${dest.name}. `:''}Opening ${NAVS[app].name} to ${dest.name}.`,[{k:'go',dest,emoji,id:x?x.id:'',app,note:a.app?'Just for this trip':''}]);
-      say(`Opening ${NAVS[app].name} to ${dest.name}.`);
-      go('handoff',{dest,app,id:x?x.id:'',note:a.app?'Just for this trip':''});
+      confirmNav(dest,app,{id:x?x.id:'',emoji,note:a.app?'Just for this trip':'',pre:a.inferred?`That sounds like ${dest.name}. `:''});
     }else{
       addMsg('a',`${a.inferred?`That sounds like ${dest.name}. `:''}Here’s ${dest.name}.`,[{k:'go',dest,emoji,id:x?x.id:'',app:S.nav,note:x?[x.cat,x.area].filter(Boolean).join(' · '):''}]);
       resultSheet(x||{name:dest.name,cat:'',area:'',emoji,addr:dest.addr});
@@ -530,7 +548,9 @@ const ACT={
     <button class="btn primary block">Save this place</button><div class="cap" style="text-align:center">${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}</div></form>`)},
   menudrive:()=>{S.drive=!S.drive;save();LAYER='';render();toast(S.drive?'Drive Mode is on. Bigger buttons, fewer distractions.':'Drive Mode is off.')},
   menuplans:()=>setTab('trips'),
-  cheapgas:()=>cheapGas('Lowest gas near me'),
+  cheapgas:()=>fuelPick('Lowest gas near me'),
+  fuelgo:el=>{const c=openCard('fuelpick');if(c)c.done=true;const k=el.dataset.k;addMsg('u',(FUELS.find(f=>f[0]===k)||FUELS[0])[1]);cheapGas('','',k)},
+  cfno:()=>{const c=openCard('confirm');if(c)c.done='no';PEND=null;addMsg('a','Okay, I won’t open it. Where to instead?');say('Okay. Where to instead?');render()},
   gasfuel:el=>{S.fuel=el.dataset.k;save();paintLayer()},
   donelisten:()=>{finishListen()},
   drawer:()=>openDrawer(),
@@ -788,3 +808,5 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('focusout',e=>{if(e.target===acInput)setTimeout(acHide,150)});
 document.addEventListener('scroll',acHide,true);
+
+document.addEventListener('click',e=>{if(e.target.closest('a[data-cf]')){const c=openCard('confirm');PEND=null;if(c)setTimeout(()=>{c.done='yes';if(ASKOPEN)paintLayer();else render()},400)}});

@@ -470,3 +470,15 @@ label.lbl{display:block;font-size:13px;font-weight:600;color:var(--body);margin:
 .acopt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:13px 14px;font-size:15px;line-height:20px;font-weight:600;color:var(--head)}
 .acopt+.acopt{border-top:1px solid var(--div)}
 .acopt .ic{width:18px;height:18px;flex:none;color:var(--b600)}
+
+/* Yes/No confirmation before opening a nav app */
+.cfcard{padding:14px;gap:10px}
+.cfcard .cfyes{min-height:58px;font-size:18px;border-radius:16px}
+.cfcard .cfno{min-height:50px;font-size:16px}
+
+/* big fuel-type buttons */
+.fuelbig{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fuelbig button{min-height:84px;border-radius:20px;background:var(--surface);box-shadow:var(--shadow);border:2px solid var(--div);font-size:22px;font-weight:900;color:var(--head);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.fuelbig button.last{border-color:var(--b500)}
+.fuelbig button small{font-size:12px;font-weight:700;color:var(--b600)}
+.fuelbig button:active{transform:scale(.97);background:var(--tint)}
