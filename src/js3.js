@@ -145,10 +145,45 @@ function searchHandoff(query,reply){
   addMsg('a',reply||`I’ll pull up ${query} near you in ${NAVS[app].name}.`,[{k:'link',href:searchUrl(app,query+' near me'),label:`Show ${query} near me in ${NAVS[app].name}`}]);
 }
 const BEST_RE=/\b(best|top|top[- ]rated|highest[- ]rated|highly[- ]rated|good|great|popular|recommended|favorite|famous)\b/i;
+/* ---- your saved places come first in any search ---- */
+function savedMatches(query){
+  const kw=cleanQuery(query||'').toLowerCase().replace(/\b(restaurants?|places?|stores?|shops?|spots?|near me|nearby|around here)\b/g,' ').replace(/\s+/g,' ').trim();
+  if(kw.length<3)return[];
+  const sing=kw.replace(/s$/,''),pos=LASTPOS||(WX?{lat:WX.lat,lng:WX.lng}:null);
+  return S.favs.filter(x=>{const h=[x.name,x.cat,(x.aliases||[]).join(' ')].join(' ').toLowerCase();return h.includes(kw)||(sing.length>2&&h.includes(sing))})
+    .map(x=>({x,mi:pos&&x.lat!=null?miles(pos,{lat:x.lat,lng:x.lng}):999})).sort((a,b)=>a.mi-b.mi||a.x.name.localeCompare(b.x.name)).slice(0,6).map(o=>o.x);
+}
+function showSaved(query,label){
+  const m=savedMatches(query);
+  if(m.length){PICK={navVerb:true,app:null};addMsg('a',`⭐ Your saved ${label||query}:`,[{k:'pick',ids:m.map(x=>x.id)}])}
+  return m.length;
+}
+/* stores with their own gas stations count as gas stops */
+const FUEL_STORE_RE=/costco|sam'?s club|bj'?s|meijer|kroger|walmart|speedway|marathon|shell|\bbp\b|mobil|sunoco|exxon|chevron|citgo|circle k|7-eleven|wawa|sheetz|quiktrip|kwik|pilot|flying j|love'?s|casey/i;
+function savedFuelFavs(){return S.favs.filter(x=>GAS_RE.test((x.cat||'')+' '+(x.name||''))||FUEL_STORE_RE.test(x.name||'')).slice(0,4)}
+/* look up the gas station that belongs to each saved place, wherever it is, with today's prices */
+async function savedStationPrices(pos){
+  const favs=savedFuelFavs();if(!favs.length)return[];
+  const one=async x=>{
+    const near=x.lat!=null?{lat:x.lat,lng:x.lng}:null;
+    const brand=String(x.name||'').replace(/\bgas( station)?\b/ig,'').trim();
+    const body={textQuery:`${brand} gas station ${near?'':(x.addr||x.area||'')}`.replace(/\s+/g,' ').trim(),includedType:'gas_station',strictTypeFiltering:true,maxResultCount:1};
+    const c=near||pos;if(c)body.locationBias={circle:{center:{latitude:c.lat,longitude:c.lng},radius:near?3000:50000}};
+    try{
+      const r=await fetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':GAPI_KEY,'X-Goog-FieldMask':'places.id,places.displayName,places.shortFormattedAddress,places.formattedAddress,places.location,places.fuelOptions,places.regularOpeningHours.openNow,places.primaryTypeDisplayName'},body:JSON.stringify(body)}).then(y=>y.json());
+      const p=r.places&&r.places[0];if(!p)return null;
+      const prices={};(p.fuelOptions&&p.fuelOptions.fuelPrices||[]).forEach(f=>{const v=money(f.price);if(v)prices[f.type]={price:v,upd:f.updateTime}});
+      return{p,prices,fav:x.id,favName:x.name};
+    }catch(e){return null}
+  };
+  return (await Promise.all(favs.map(one))).filter(Boolean);
+}
+
 async function placesSearch(query,navVerb,raw,reply,best){
   if(!GAPI_KEY){searchHandoff(query,reply);return}
   if(best===undefined)best=BEST_RE.test(raw||query);
   if(best)query=query.replace(BEST_RE,'').replace(/\s{2,}/g,' ').trim()||query;
+  showSaved(raw||query);
   const busy=addMsg('a','',[]);busy.busy=true;render();
   const pos=await getPos()||(WX?{lat:WX.lat,lng:WX.lng}:null);
   const center=pos?searchCenter(pos):null;
@@ -245,18 +280,21 @@ async function cheapGas(asked,reply,fuel){
   const done=()=>{const i=convo.indexOf(busy);if(i>=0)convo.splice(i,1)};
   if(!pos){done();addMsg('a','I need your location to compare gas prices. Allow location for Roady and try again.');render();return}
   try{
-    const r=await fetch('https://places.googleapis.com/v1/places:searchNearby',{method:'POST',
+    const [r,saved]=await Promise.all([fetch('https://places.googleapis.com/v1/places:searchNearby',{method:'POST',
       headers:{'Content-Type':'application/json','X-Goog-Api-Key':GAPI_KEY,'X-Goog-FieldMask':'places.id,places.displayName,places.shortFormattedAddress,places.formattedAddress,places.location,places.fuelOptions,places.regularOpeningHours.openNow,places.rating,places.userRatingCount,places.photos,places.primaryTypeDisplayName'},
-      body:JSON.stringify({includedTypes:['gas_station'],maxResultCount:20,rankPreference:'DISTANCE',locationRestriction:{circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:8047}}})}).then(x=>x.json());
+      body:JSON.stringify({includedTypes:['gas_station'],maxResultCount:20,rankPreference:'DISTANCE',locationRestriction:{circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:8047}}})}).then(x=>x.json()),savedStationPrices(pos)]);
     done();
     if(r.error)throw new Error(r.error.message);
-    const rows=(r.places||[]).map(p=>{const prices={};(p.fuelOptions&&p.fuelOptions.fuelPrices||[]).forEach(f=>{const v=money(f.price);if(v)prices[f.type]={price:v,upd:f.updateTime}});return{p,prices}}).filter(x=>Object.keys(x.prices).length);
-    if(!rows.length){searchHandoff('gas station','No stations near you have posted prices right now, so here are the closest ones.');render();return}
+    const savedIds=new Set(saved.map(x=>x.p.id));
+    const rows=(r.places||[]).filter(p=>!savedIds.has(p.id)).map(p=>{const prices={};(p.fuelOptions&&p.fuelOptions.fuelPrices||[]).forEach(f=>{const v=money(f.price);if(v)prices[f.type]={price:v,upd:f.updateTime}});return{p,prices}}).filter(x=>Object.keys(x.prices).length);
+    if(!rows.length&&!saved.length){searchHandoff('gas station','No stations near you have posted prices right now, so here are the closest ones.');render();return}
     const best=gasRank(rows,S.fuel,pos)[0];
     const label=(FUELS.find(f=>f[0]===S.fuel)||FUELS[0])[1].toLowerCase();
-    const msg=reply||(best?`Lowest ${label} near you is $${best.price.toFixed(2)} at ${best.name}.`:`Here’s the lowest gas near you.`);
-    LAST_PLACES=rows.map(x=>placeData(x.p,pos));
-    addMsg('a',msg,[{k:'gaslist',rows,from:pos}]);say(msg);save();render();
+    const sv=saved.filter(x=>x.prices[S.fuel]).sort((a,b)=>a.prices[S.fuel].price-b.prices[S.fuel].price)[0];
+    const svTxt=sv?` Your saved ${sv.favName} is $${sv.prices[S.fuel].price.toFixed(2)}.`:saved.length?` Your saved ${saved.map(x=>x.favName).join(' and ')} ${saved.length>1?'are':'is'} at the top, but ${saved.length>1?'they don’t':'it doesn’t'} post prices to Google.`:'';
+    const msg=reply||((best?`Lowest ${label} near you is $${best.price.toFixed(2)} at ${best.name}.`:`Here’s the gas near you.`)+svTxt);
+    LAST_PLACES=rows.concat(saved).map(x=>placeData(x.p,pos));
+    addMsg('a',msg,[{k:'gaslist',rows,saved,from:pos}]);say(msg);save();render();
   }catch(e){done();searchHandoff('gas station','Gas prices aren’t available right now, so here are stations near you.');render()}
 }
 /* stations that posted a price for this fuel, cheapest first (ties go to the closer one) */
@@ -621,7 +659,6 @@ const ACT={
   catpick:el=>{const cat=el.dataset.k;if(cat==='food'&&showFoodFavs())return;if(cat==='dog'&&showCatSheet('Dog Stops',DOG_RE,`<button class="btn secondary block" style="margin-top:20px" data-act="nearby" data-q="dog park" data-label="Dog Stops" data-closesheet="1">🔍 Search for more nearby</button>`,'🐕'))return;const l=cat==='food'?'Restaurants':cat==='dog'?'Dog Stops':'Shopping';if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch(l+' near me');addMsg('u',l+' near me');const q=cat==='food'?'What are you in the mood for?':cat==='dog'?'What kind of stop?':'What kind of shopping?';addMsg('a',q,[{k:'catpick',cat}]);say(q);render()},
   catmode:el=>{CATMODE=el.dataset.v;try{localStorage.setItem('roady.catmode',CATMODE)}catch(e){}paintLayer();if(cur().s==='chat')render()},
   catgo:el=>{const cat=el.dataset.cat,[l,q]=CATS[cat][+el.dataset.i],c=openCard('catpick');if(c)c.done=true;addMsg('u',l);if(q==='__estate'){estateSales('');return}
-    if(cat==='food'){const kw=l.toLowerCase();const matches=foodFavs().filter(x=>(x.name||'').toLowerCase().includes(kw)||(x.cat||'').toLowerCase().includes(kw));if(matches.length)addMsg('a',`Your saved ${l} spots:`,[ {k:'pick',ids:matches.map(x=>x.id)} ])}
     placesSearch(q,false,l,'',cat==='food'&&CATMODE==='best')},
   leisuredrive:()=>{
     if(!ASKOPEN&&cur().s!=='chat')openAsk();

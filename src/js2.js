@@ -311,11 +311,14 @@ function cardHtml(c){
   if(c.k==='paste')return `<button class="btn primary block" data-act="pastesheet">📋 Review pasted address</button>`;
   if(c.k==='gaslist'){
     const app=sessionNav||S.nav,fuel=S.fuel||'REGULAR_UNLEADED',label=(FUELS.find(f=>f[0]===fuel)||FUELS[0])[1];
-    const have=k=>c.rows.some(x=>x.prices[k]);
+    const sv=c.saved||[],have=k=>c.rows.some(x=>x.prices[k])||sv.some(x=>x.prices[k]);
     const tabs=`<div class="fueltabs">${FUELS.map(([k,l])=>`<button class="${k===fuel?'on':''}" data-act="gasfuel" data-k="${k}" ${have(k)?'':'disabled'}>${l}</button>`).join('')}</div>`;
+    const savedHtml=sv.length?`<div class="gashead">⭐ Your saved stations</div><div class="card flush gaslist">`+sv.map(x=>{const d=placeData(x.p,c.from),pr=x.prices[fuel],pj=esc(JSON.stringify(d));
+      return `<div class="gasrow"><button class="gasmain" data-act="showplace" data-place='${pj}'><span class="gasprice">${pr?'$'+pr.price.toFixed(2):'—'}<small>${pr?esc(label):'not posted'}</small></span><span class="pinfo"><span class="pname">${esc(x.favName)}</span><span class="pmeta">${d.mi!=null?d.mi+' mi away':''}${pr&&pr.upd?' · updated '+agoStr(pr.upd):''}${pr?'':' · price not posted'}</span><span class="paddr">${esc(d.addr||d.area)}</span></span></button></div>
+      <div class="gasacts">${addStopLink(destOf(d),app)}${goLink(destOf(d),'btn primary sm grow','Go',{app})}</div>`}).join('')+`</div>`:'';
     const list=gasRank(c.rows,fuel,c.from);
-    if(!list.length)return tabs+`<div class="card empty">No stations nearby posted a ${label.toLowerCase()} price today.</div>`;
-    return tabs+`<div class="gashead">Lowest ${label.toLowerCase()} near you: <b>$${list[0].price.toFixed(2)}</b> at ${esc(list[0].name)}</div><div class="card flush gaslist">`+list.map((g,i)=>{const pj=esc(JSON.stringify((({raw,price,upd,...d})=>d)(g)));
+    if(!list.length)return tabs+savedHtml+`<div class="card empty">No stations nearby posted a ${label.toLowerCase()} price today.</div>`;
+    return tabs+savedHtml+`<div class="gashead">Lowest ${label.toLowerCase()} near you: <b>$${list[0].price.toFixed(2)}</b> at ${esc(list[0].name)}</div><div class="card flush gaslist">`+list.map((g,i)=>{const pj=esc(JSON.stringify((({raw,price,upd,...d})=>d)(g)));
       return `<div class="gasrow"><button class="gasmain" data-act="showplace" data-place='${pj}'><span class="gasprice ${i===0?'best':''}">$${g.price.toFixed(2)}<small>${esc(label)}</small></span><span class="pinfo"><span class="pname">${esc(g.name)}</span><span class="pmeta">${g.mi!=null?g.mi+' mi away':''}${g.upd?' · updated '+agoStr(g.upd):''}</span><span class="paddr">${esc(g.area)}</span></span></button></div>
       <div class="gasacts">${addStopLink(destOf(g),app)}${goLink(destOf(g),'btn primary sm grow','Go',{app})}</div>`}).join('')+`</div><p class="cap" style="margin:6px 4px 0">Prices are posted by stations through Google and can lag the pump.</p>`;
   }
