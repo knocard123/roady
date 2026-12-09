@@ -33,6 +33,7 @@ function tabbar(){
 /* the little sound-wave under "Ask Roady anything": blue at rest, yellow and moving while you talk */
 const WAVE=[3,5,4,7,5,9,13,18,24,28,24,18,13,9,6,8,5,4,3];
 const waveHtml=(cls='')=>`<span class="wave ${cls}" aria-hidden="true"><b></b><b></b>${WAVE.map((h,i)=>`<i style="--h:${h}px;--i:${i}"></i>`).join('')}<b></b><b></b></span>`;
+const truckRoadHtml=()=>`<div class="truck-road" aria-hidden="true"><svg viewBox="0 0 260 52" xmlns="http://www.w3.org/2000/svg"><rect class="tr-road" x="0" y="34" width="260" height="18" rx="9" fill="var(--div)"/><line x1="20" y1="43" x2="50" y2="43" stroke="var(--cap)" stroke-width="2" stroke-dasharray="6 8" opacity=".5"/><line x1="70" y1="43" x2="100" y2="43" stroke="var(--cap)" stroke-width="2" stroke-dasharray="6 8" opacity=".5"/><line x1="120" y1="43" x2="150" y2="43" stroke="var(--cap)" stroke-width="2" stroke-dasharray="6 8" opacity=".5"/><line x1="170" y1="43" x2="200" y2="43" stroke="var(--cap)" stroke-width="2" stroke-dasharray="6 8" opacity=".5"/><line x1="220" y1="43" x2="250" y2="43" stroke="var(--cap)" stroke-width="2" stroke-dasharray="6 8" opacity=".5"/><g class="tr-truck"><rect x="0" y="6" width="52" height="22" rx="4" fill="#3BA1D2"/><rect x="36" y="2" width="20" height="20" rx="3" fill="#2B8DB8"/><rect x="40" y="5" width="12" height="10" rx="2" fill="#A8E0F8" opacity=".8"/><rect x="4" y="12" width="28" height="12" rx="2" fill="#2B8DB8"/><circle cx="14" cy="30" r="5" fill="#334155"/><circle cx="14" cy="30" r="2.5" fill="#94A3B8"/><circle cx="42" cy="30" r="5" fill="#334155"/><circle cx="42" cy="30" r="2.5" fill="#94A3B8"/><rect x="52" y="16" width="4" height="3" rx="1" fill="#EF4444" opacity=".7"/></g></svg></div>`;
 
 /* ---- home ---- */
 function voiceCard(ph){
@@ -176,7 +177,7 @@ function refreshDrawer(){if(LAYER.includes('class="menu"')){LAYER=drawerHtml();p
 /* ---- Ask Roady pop-up: your question and Roady's answer appear here instead of on a separate screen ---- */
 function askHtml(){
   const ms=convo.slice(ASK?ASK.start:0);
-  const body=ms.map(m=>m.r==='u'?`<div class="askq">“${esc(m.t)}”</div>`:`${m.busy?`<div class="bubble a thinking">${waveHtml('busy')}<span class="cap">Roady is looking…</span></div>`:`<div class="bubble a">${esc(m.t)}</div>`}${(m.cards||[]).map(cardHtml).join('')}`).join('');
+  const body=ms.map(m=>m.r==='u'?`<div class="askq">“${esc(m.t)}”</div>`:`${m.busy?`<div class="bubble a thinking">${truckRoadHtml()}<span class="cap">Roady is looking…</span></div>`:`<div class="bubble a">${esc(m.t)}</div>`}${(m.cards||[]).map(cardHtml).join('')}`).join('');
   return `<div class="scrim" data-act="closeask"></div><div class="askmodal" role="dialog" aria-label="Roady's answer"><div class="row between askhead"><div class="row" style="gap:10px">${logoImg('dlogo')}<div class="h3">Roady</div></div><button class="iconbtn sm" data-act="closeask" aria-label="Close">${ic('close')}</button></div>
   <div class="askbody">${body}</div>
   <form class="askfoot" data-form="ask"><input class="input grow" name="q" autocomplete="off" enterkeyhint="go" placeholder="Ask a follow-up" aria-label="Ask a follow-up"><button type="button" class="bigmic sm" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button></form></div>`;
@@ -300,7 +301,7 @@ const glyphInline=k=>`<svg viewBox="0 0 24 24" style="width:22px;height:22px;str
 function chatScreen(){
   const empty=!convo.length;
   return subHdr('Ask Roady')+`<div class="msgs" id="msgs">${empty?`<div class="bubble a">${greeting()}, ${esc(S.name)}. Where to? You can say a place, ask a question, or paste a text message with an address.</div><div class="row" style="flex-wrap:wrap;gap:8px">${SUGG.map(s=>`<button class="chip" style="min-height:40px;font-size:14px" data-act="try" data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div>`:
-  convo.map(m=>`<div class="bubble ${m.r}">${m.busy?'<span class="cap">Thinking…</span>':esc(m.t)}</div>${(m.cards||[]).map(cardHtml).join('')}`).join('')}</div>
+  convo.map(m=>`<div class="bubble ${m.r}">${m.busy?truckRoadHtml()+'<span class="cap">Roady is looking…</span>':esc(m.t)}</div>${(m.cards||[]).map(cardHtml).join('')}`).join('')}</div>
   <form class="row" style="position:sticky;bottom:0;padding:10px 16px calc(10px);background:linear-gradient(to top,var(--bg) 70%,transparent)" data-form="ask"><button type="button" class="mic" style="width:52px;height:52px;background:var(--grad);box-shadow:var(--gshadow)" data-act="listen" aria-label="Talk">${ic('mic')}</button><input class="input grow" id="q" name="q" autocomplete="off" placeholder="Ask or paste an address" aria-label="Ask Roady"><button class="iconbtn" style="background:var(--surface)" aria-label="Send">${ic('send')}</button></form>`;
 }
 
@@ -463,7 +464,7 @@ const whenStr=iso=>{try{const d=new Date(iso);return d.toLocaleDateString('en-US
 const swipeRow=(inner,delAct,delAttr)=>`<div class="swipe"><button class="swdel" data-act="${delAct}" ${delAttr} aria-label="Delete">Delete</button><div class="swc">${inner}</div></div>`;
 function tripsScreen(){
   const r=S.resume,rs=S.recents,ss=S.searches;
-  const searches=ss.length?ss.slice(0,40).map(x=>swipeRow(`<button class="lrow" data-act="try" data-q="${esc(x.q)}"><span class="circle">${ic('search')}</span><div class="grow"><div class="t ell">${esc(x.q)}</div><div class="s ell">${esc(whenStr(x.t))}${x.city?' · '+esc(x.city):''}</div></div>${ic('chev')}</button>`,'delsearch',`data-id="${x.id}"`)).join(''):'<div class="empty">What you ask Roady shows up here with the date, time and where you were.</div>';
+  const searches=ss.length?ss.slice(0,40).map(x=>swipeRow(`<button class="lrow" data-act="try" data-q="${esc(x.q)}"><span class="circle">${ic('search')}</span><div class="grow"><div class="t ell">${esc(x.label||x.q)}</div><div class="s ell">${esc(whenStr(x.t))}${x.city?' · '+esc(x.city):''}</div></div>${ic('chev')}</button>`,'delsearch',`data-id="${x.id}"`)).join(''):'<div class="empty">What you ask Roady shows up here with the date, time and where you were.</div>';
   const trips=rs.length?rs.map((x,i)=>swipeRow(`<div class="lrow"><span class="circle emoji">${esc(x.emoji||'📍')}</span><div class="grow"><div class="t ell">${esc(x.name)}</div><div class="s ell">${esc(whenStr(x.t))} · ${esc(NAVS[x.app||'google'].name)}</div></div>${goLink({name:x.name,addr:x.addr,area:x.area},'pill go','Again',{id:x.id})}</div>`,'deltrip',`data-i="${i}"`)).join(''):'<div class="empty">Trips you start show up here.</div>';
   return subHdr('History')+`
   ${r?`<div class="pad" style="margin-top:16px"><div class="gcard stack"><div class="h3">Current</div><div class="sub">Heading to ${esc(r.stop)}, then back to ${esc(r.name)}</div>${goLink({name:r.name,addr:r.addr,area:r.area},'btn secondary block','Resume to '+esc(r.name),{id:r.id})}</div></div>`:''}

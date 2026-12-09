@@ -456,3 +456,11 @@ label.lbl{display:block;font-size:13px;font-weight:600;color:var(--body);margin:
 .custmatch span{display:block;font-size:13px;color:#047857;margin-top:2px}
 .custmatch em{display:block;font-size:13px;margin-top:4px}
 .custform{margin-top:10px}
+
+/* Truck-on-road loading animation */
+.truck-road{width:100%;max-width:240px;overflow:hidden;height:52px}
+.truck-road svg{width:100%;height:auto}
+.tr-truck{animation:trDrive 2.4s linear infinite}
+@keyframes trDrive{0%{transform:translateX(-60px)}100%{transform:translateX(220px)}}
+.bubble.thinking{flex-direction:column;align-items:stretch}
+.bubble.thinking .truck-road{margin:4px 0}

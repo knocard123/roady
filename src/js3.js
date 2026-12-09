@@ -313,9 +313,13 @@ async function runAI(o,text){
 /* ---- run an intent ---- */
 const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr'].includes(a.type)||(a.type==='nav'&&a.hot));
 /* search history: what you asked, when, and the city you were in */
+function searchLabel(q){
+  const c=cleanQuery(q);if(!c)return q.slice(0,40);
+  return c.replace(/\b\w/g,ch=>ch.toUpperCase()).slice(0,40);
+}
 function logSearch(q){
   q=String(q||'').trim();if(!q)return;
-  S.searches.unshift({id:uid(),q,t:today(),city:WX&&WX.city&&WX.city!=='Near you'?WX.city:'',lat:LASTPOS?LASTPOS.lat:null,lng:LASTPOS?LASTPOS.lng:null});
+  S.searches.unshift({id:uid(),q,label:searchLabel(q),t:today(),city:WX&&WX.city&&WX.city!=='Near you'?WX.city:'',lat:LASTPOS?LASTPOS.lat:null,lng:LASTPOS?LASTPOS.lng:null});
   S.searches=S.searches.slice(0,100);save();
 }
 async function handle(text){
