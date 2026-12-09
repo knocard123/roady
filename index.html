@@ -1592,8 +1592,9 @@ async function placesSearch(query,navVerb,raw,reply,best){
   if(best)query=query.replace(BEST_RE,'').replace(/\s{2,}/g,' ').trim()||query;
   const busy=addMsg('a','',[]);busy.busy=true;render();
   const pos=await getPos()||(WX?{lat:WX.lat,lng:WX.lng}:null);
+  const center=pos?searchCenter(pos):null;
   const body={textQuery:query,maxResultCount:best?20:(pos?8:5)};
-  if(pos){body.locationBias={circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:best?16000:40000}};if(!best)body.rankPreference='DISTANCE'}
+  if(center){body.locationBias={circle:{center:{latitude:center.lat,longitude:center.lng},radius:best?16000:(onHighway()?25000:40000)}};if(!best)body.rankPreference='DISTANCE'}
   try{
     const r=await fetch('https://places.googleapis.com/v1/places:searchText',{
       method:'POST',
@@ -1730,6 +1731,8 @@ async function aiRoute(text){
     const r=await fetch('/.netlify/functions/ask',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+AUTH.token},body:JSON.stringify({
       text,history:hist,nav:sessionNav||S.nav,active:ctx.place?ctx.place.name:'',
       here:LASTPOS||WX?`${WX&&WX.city?WX.city+' ':''}(${(LASTPOS||WX).lat.toFixed(3)}, ${(LASTPOS||WX).lng.toFixed(3)})`:'',
+      drive:LASTPOS&&LASTPOS.speed!=null?{mph:Math.round(LASTPOS.speed*2.237),heading:LASTPOS.heading!=null?Math.round(LASTPOS.heading):null,highway:onHighway()}:null,
+      dest:activeDest()?activeDest().name:null,
       saved:S.favs.map(x=>({id:x.id,name:x.name,cat:x.cat,area:x.area,note:x.note,aliases:x.aliases,mi:favMiles(x)})),
       hot:S.hot.map(h=>({id:h.id,name:h.name,addr:h.addr})),
       results:LAST_PLACES.map(p=>({name:p.name,addr:p.addr}))})});
@@ -1818,13 +1821,18 @@ async function handle(text){
 }
 function appFor(a){return a.app||sessionNav||S.nav}
 /* ask before leaving for another app: a Yes/No card, also answerable by voice */
-let PEND=null;
+let PEND=null,ACTIVE_DEST=null;
+let ACTIVE_DEST_T=0;
 function confirmNav(dest,app,o={}){
   PEND={dest,app,id:o.id||'',note:o.note||''};
+  /* Remember destination so highway searches bias toward it */
+  ACTIVE_DEST={name:dest.name,addr:dest.addr};ACTIVE_DEST_T=Date.now();
   const q=`Open ${NAVS[app].name} to ${dest.name}?`;
   addMsg('a',(o.pre||'')+q,[{k:'confirm',dest,app,id:o.id||'',emoji:o.emoji||'📍',note:o.note||''}]);
   say(q);
 }
+/* Active destination expires after 4 hours of non-use */
+const activeDest=()=>ACTIVE_DEST&&(Date.now()-ACTIVE_DEST_T)<4*3600*1000?ACTIVE_DEST:null;
 const openCard=k=>{for(let i=convo.length-1;i>=0;i--){const c=(convo[i].cards||[]).find(c=>c.k===k&&!c.done);if(c)return c}return null};
 async function runIntent(a,text){
   switch(a.type){
@@ -1899,7 +1907,21 @@ function openOrder(id,name){OR={id:id||'',name,items:[],pn:S.name,pt:''};go('ord
 
 /* ---- park and pin ---- */
 let LASTPOS=null;
-function getPos(){return new Promise(res=>{try{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>{LASTPOS={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};res(LASTPOS)},()=>res(null),{timeout:8000,maximumAge:60000,enableHighAccuracy:true})}catch(e){res(null)}})}
+function getPos(){return new Promise(res=>{try{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>{LASTPOS={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,speed:p.coords.speed,heading:p.coords.heading};res(LASTPOS)},()=>res(null),{timeout:8000,maximumAge:60000,enableHighAccuracy:true})}catch(e){res(null)}})}
+/* Return true when the driver appears to be on a highway (≥18 m/s ≈ 40 mph) */
+const onHighway=()=>LASTPOS&&LASTPOS.speed!=null&&LASTPOS.speed>=18;
+/* Given a point, bearing (deg), and distance (metres), return the point that far ahead */
+function forwardPoint(pos,bearing,metres){
+  const R=6371000,lat1=pos.lat*Math.PI/180,lng1=pos.lng*Math.PI/180,b=bearing*Math.PI/180,d=metres/R;
+  const lat2=Math.asin(Math.sin(lat1)*Math.cos(d)+Math.cos(lat1)*Math.sin(d)*Math.cos(b));
+  const lng2=lng1+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(lat1),Math.cos(d)-Math.sin(lat1)*Math.sin(lat2));
+  return{lat:lat2*180/Math.PI,lng:lng2*180/Math.PI};
+}
+/* Search centre when on a highway: 12 km ahead in heading direction; falls back to current pos */
+function searchCenter(pos){
+  if(onHighway()&&pos.heading!=null&&!isNaN(pos.heading))return forwardPoint(pos,pos.heading,12000);
+  return pos;
+}
 async function doPark(){
   toast('Saving your spot…');
   const pos=await getPos();

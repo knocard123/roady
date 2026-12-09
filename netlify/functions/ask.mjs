@@ -8,10 +8,10 @@ Actions:
 - search_places: find businesses or kinds of places near the driver. Set "ranking" to "best" when they want the best, top, top-rated, highly rated, good, great, popular or recommended ones ("best pizza around here", "a good Italian place"); otherwise "nearest". The app looks them up live on Google near the driver's current location, so this is the right action for any request to find, recommend or compare real places (a chain like "Five Below", a category like "gas", "pizza", "hotels", "a car wash"). Put a clean search phrase in "query" ("Five Below", "gas station") with no filler words. Set "navigate" true only if they clearly want to leave now ("take me to the nearest Costco").
 - open_saved: they mean one of their saved places and want to see it. Put its id in "place_id". Match on name, aliases, notes or descriptions ("the Italian spot Kathy liked").
 - navigate_saved: same, but they want directions now.
-- navigate_hot: going to one of their hot buttons (Home, Work, Kids). Put its id in "slot".
+- navigate_hot: going to one of their hot buttons (Home, Work, RV). Put its id in "slot".
 - navigate_address: they gave a street address to drive to. Put it in "address".
 - pick_result: they refer to a place from the last search results ("the second one", "the one in Novi", "take me there"). Put its 1-based number in "result_index"; "navigate" true if they want to go.
-- set_address: set the address of Home, Work or Kids. Put the id in "slot" and the address, with its original capitalization, in "address".
+- set_address: set the address of Home, Work or RV. Put the id in "slot" and the address, with its original capitalization, in "address".
 - save_place: save a place to favorites. Use "result_index" for a place from the last results, or 0 for the place currently on screen.
 - setting: change a setting. "setting_key" is nav, theme, drive or avoid; "setting_value" is waze/google/apple, dark/light, or on/off.
 - cheap_gas: they want the cheapest or lowest-priced gas nearby ("where's the cheapest gas", "lowest diesel near me"). Put the fuel type in "query": regular, midgrade, premium or diesel (empty if they didn't say).
@@ -27,6 +27,8 @@ Rules:
 - If they name a navigation app for this trip ("in Apple Maps"), set "app".
 - The reply is one sentence under 20 words (up to three short sentences for "answer"), friendly, spoken aloud while driving, no markdown, no emoji.
 - Location: the driver's current position and each saved place's distance from it are in the context. For general requests ("restaurants", "pizza", "somewhere to eat") use search_places so results are near where they are now; never offer a saved place more than about 25 miles away unless they name it or its town. When a saved place clearly matches and is nearby, prefer it.
+- Highway driving: when "Drive state" in context shows highway=true, the app already shifts the Google Places search center 12 km ahead in the driver's direction of travel, so results will be on-route exits. Keep the reply short and mention the direction (e.g. "northbound near your next exit").
+- Active destination: when "Active destination" is set, the driver is en route there. For category searches (coffee, food, gas), bias your reply to assume they want something on the way, not a U-turn. If the destination changed or the query is unrelated, ignore it.
 - Fields that don't apply: empty string, 0, or false.`;
 
 const SCHEMA = {
@@ -93,14 +95,20 @@ export default async (req) => {
   const results = (Array.isArray(body.results) ? body.results : []).slice(0, 5)
     .map((p, i) => `${i + 1}. ${clip(p.name, 80)} — ${clip(p.addr, 120)}`);
 
+  const driveState = body.drive && typeof body.drive === "object"
+    ? `${body.drive.mph} mph${body.drive.heading != null ? `, heading ${body.drive.heading}°` : ""}${body.drive.highway ? ", highway=true" : ""}`
+    : null;
+
   const context = [
     `Driver is now: ${clip(body.here, 80) || "location unknown"}`,
+    driveState ? `Drive state: ${driveState}` : null,
+    body.dest ? `Active destination: ${clip(String(body.dest), 80)}` : null,
     `Saved places (id | name | category | area | note | aliases | distance from driver):\n${saved.join("\n") || "none"}`,
     `Hot buttons (slot id | name | address):\n${hot.join("\n") || "none"}`,
     `Last search results:\n${results.join("\n") || "none"}`,
     `Place on screen now: ${clip(body.active, 80) || "none"}`,
     `Default navigation app: ${clip(body.nav, 10) || "waze"}`,
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 
   const history = (Array.isArray(body.history) ? body.history : []).slice(-8)
     .map((m) => ({ role: m.r === "u" ? "user" : "assistant", content: clip(m.t, 400) }))
