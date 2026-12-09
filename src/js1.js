@@ -48,9 +48,11 @@ let persistOK=true;
 const SB_URL='https://mpwayljulacysqktaafc.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wd2F5bGp1bGFjeXNxa3RhYWZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAxMDU1MTQsImV4cCI6MjEwNTY4MTUxNH0.BwUQ7jDllfVVZCEB6sjvewIouGzInWEkL_YCXqYdNfg';
 let sbClient=null;
+/* a password-reset email link lands here with #...type=recovery; note it before Supabase clears the URL */
+const RECOVERY_LINK=/type=recovery/.test(location.hash);
 try{if(typeof supabase!=='undefined')sbClient=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'roady.auth'}})}catch(e){}
 /* signed-in user; view = which lock screen is showing (null = unlocked) */
-const AUTH={user:null,token:'',pinHash:'',view:'loading',entry:'',msg:'',fails:0,first:'',changing:false,email:''};
+const AUTH={user:null,token:'',pinHash:'',view:'loading',entry:'',msg:'',fails:0,first:'',changing:false,email:'',recovering:RECOVERY_LINK};
 
 let _saveTimer=null;
 function save(){

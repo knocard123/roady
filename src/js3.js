@@ -812,6 +812,8 @@ document.addEventListener('scroll',acHide,true);
 document.addEventListener('click',e=>{if(e.target.closest('a[data-cf]')){const c=openCard('confirm');PEND=null;if(c)setTimeout(()=>{c.done='yes';if(ASKOPEN)paintLayer();else render()},400)}});
 
 /* ---- sign-in, 4-digit PIN lock and Face ID ---- */
+const errText=e=>(e&&(e.message||e.error_description))||String(e||'unknown error');
+const gateFail=e=>{AUTH.entry='';AUTH.msg='Something went wrong: '+errText(e);paintGate()};
 const PIN_LS='roady.pin',FID_LS='roady.fid',LOCK_AFTER=5*60*1000;
 const lsGet=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}};
 const lsSet=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
@@ -829,13 +831,14 @@ function lockScreen(){gate('pin');if(lsGet(FID_LS))faceUnlock(true)}
 async function authStart(){
   gate('loading');
   if(!sbClient){gate('signin','Can’t reach Roady’s server. Check your connection and reload.');return}
-  sbClient.auth.onAuthStateChange((ev,session)=>{if(session){AUTH.token=session.access_token;AUTH.user=session.user}});
+  sbClient.auth.onAuthStateChange((ev,session)=>{if(session){AUTH.token=session.access_token;AUTH.user=session.user}if(ev==='PASSWORD_RECOVERY'&&!AUTH.recovering){AUTH.recovering=true;gate('newpw')}});
   let session=null;try{session=(await sbClient.auth.getSession()).data.session}catch(e){}
   if(!session){gate('signin');return}
   await afterSignIn(session,false);
 }
 async function afterSignIn(session,fresh){
   AUTH.user=session.user;AUTH.token=session.access_token;AUTH.email=session.user.email||'';
+  if(AUTH.recovering){gate('newpw');return}
   let ph=lsGet(PIN_LS);
   try{ph=await cloudLoad();lsSet(PIN_LS,ph)}catch(e){}
   AUTH.pinHash=ph;render();
@@ -845,9 +848,11 @@ async function afterSignIn(session,fresh){
 }
 async function doSignIn(email,pw){
   AUTH.email=email;AUTH.msg='Signing in…';paintGate();
-  const{data,error}=await sbClient.auth.signInWithPassword({email,password:pw});
-  if(error){gate('signin',/invalid/i.test(error.message)?'Email or password is wrong.':error.message);return}
-  await afterSignIn(data.session,true);
+  try{
+    const{data,error}=await sbClient.auth.signInWithPassword({email,password:pw});
+    if(error){gate('signin',/invalid/i.test(error.message)?'Email or password is wrong.':error.message);return}
+    await afterSignIn(data.session,true);
+  }catch(e){gate('signin','Couldn’t sign in: '+errText(e))}
 }
 async function signOut(msg){
   try{await sbClient.auth.signOut()}catch(e){}
@@ -888,8 +893,8 @@ async function pinKey(k){
   if(AUTH.view==='setpin2'){
     if(pin!==AUTH.first){AUTH.first='';gate('setpin','Those didn’t match. Try again.');return}
     const h=await pinHashOf(pin);AUTH.first='';
-    const r=await sbClient.from('roady_user_state').upsert({user_id:AUTH.user.id,pin_hash:h},{onConflict:'user_id'}).catch(e=>({error:e}));
-    if(r.error){gate('setpin','Couldn’t save your PIN. Check your connection.');return}
+    try{const r=await sbClient.from('roady_user_state').upsert({user_id:AUTH.user.id,pin_hash:h},{onConflict:'user_id'});if(r.error)throw r.error}
+    catch(e){gate('setpin','Couldn’t save your PIN: '+errText(e));return}
     AUTH.pinHash=h;lsSet(PIN_LS,h);toast('PIN saved.');unlock();
   }
 }
@@ -904,7 +909,13 @@ function paintGate(){
     g.innerHTML=hero+`<form class="gatebody stack" data-form="signin"><div class="pintitle">Sign in to Roady</div>${msg}
     <input class="input" name="email" type="email" autocomplete="username" inputmode="email" placeholder="Email" aria-label="Email" value="${esc(AUTH.email)}" required>
     <input class="input" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
-    <button class="btn primary block">Sign in</button></form>`;return}
+    <button class="btn primary block">Sign in</button><button type="button" class="gatelink" data-ga="forgot">Forgot password?</button></form>`;return}
+  if(v==='newpw'){
+    g.innerHTML=hero+`<form class="gatebody stack" data-form="newpw"><div class="pintitle">Set a new password</div>${msg}
+    <input type="hidden" name="email" autocomplete="username" value="${esc(AUTH.email)}">
+    <input class="input" name="pw" type="password" autocomplete="new-password" minlength="8" placeholder="New password (8+ characters)" aria-label="New password" required>
+    <input class="input" name="pw2" type="password" autocomplete="new-password" minlength="8" placeholder="Type it again" aria-label="Confirm new password" required>
+    <button class="btn primary block">Save password</button></form>`;return}
   const fid=v==='pin'&&lsGet(FID_LS)&&window.PublicKeyCredential;
   const keys=['1','2','3','4','5','6','7','8','9'].map(n=>`<button data-gk="${n}">${n}</button>`).join('')
     +(fid?`<button class="ghost" data-ga="face" aria-label="Unlock with Face ID">${FACE_SVG}</button>`:'<span></span>')
@@ -926,10 +937,18 @@ function securityCard(){
   <button class="btn danger block" data-ga="signout">Sign out</button></div>`;
 }
 document.addEventListener('click',e=>{
-  const k=e.target.closest('[data-gk]');if(k){pinKey(k.dataset.gk);return}
+  const k=e.target.closest('[data-gk]');if(k){pinKey(k.dataset.gk).catch(gateFail);return}
   const a=e.target.closest('[data-ga]');if(!a)return;
   switch(a.dataset.ga){
   case'face':faceUnlock(false);break;
+  case'forgot':{
+    const em=String(($('#gate input[name=email]')||{}).value||AUTH.email||'').trim();
+    if(!em){AUTH.msg='Type your email first, then tap Forgot password.';paintGate();break}
+    AUTH.email=em;AUTH.msg='Sending reset email…';paintGate();
+    sbClient.auth.resetPasswordForEmail(em,{redirectTo:location.origin+'/'})
+      .then(({error})=>{AUTH.msg=error?'Couldn’t send the email: '+error.message:'Check your email for a reset link. It opens Roady.';paintGate()})
+      .catch(e=>{AUTH.msg='Couldn’t send the email: '+errText(e);paintGate()});
+    break}
   case'usepw':signOut('');break;
   case'cancelpin':unlock();break;
   case'fid':if(lsGet(FID_LS)){lsSet(FID_LS,'');toast('Face ID is off.');render()}else faceEnroll();break;
@@ -940,18 +959,25 @@ document.addEventListener('click',e=>{
   }
 });
 window.addEventListener('submit',async e=>{
-  const f=e.target.closest('[data-form="signin"],[data-form="chpw"]');if(!f)return;
+  const f=e.target.closest('[data-form="signin"],[data-form="chpw"],[data-form="newpw"]');if(!f)return;
   e.preventDefault();e.stopPropagation();
-  const fd=Object.fromEntries(new FormData(f).entries());
-  if(f.dataset.form==='signin'){doSignIn(String(fd.email||'').trim(),String(fd.password||''));return}
-  if(fd.pw!==fd.pw2){toast('Those passwords didn’t match.');return}
-  const{error}=await sbClient.auth.updateUser({password:fd.pw});
-  if(error){toast(error.message);return}
-  closeSheet();toast('Password changed.');
+  const fd=Object.fromEntries(new FormData(f).entries()),kind=f.dataset.form;
+  if(kind==='signin'){doSignIn(String(fd.email||'').trim(),String(fd.password||''));return}
+  const fail=m=>{if(kind==='newpw'){AUTH.msg=m;paintGate()}else toast(m)};
+  if(fd.pw!==fd.pw2){fail('Those passwords didn’t match.');return}
+  if(kind==='newpw'){AUTH.msg='Saving…';paintGate()}
+  try{
+    const{error}=await sbClient.auth.updateUser({password:fd.pw});
+    if(error){fail('Couldn’t save the password: '+error.message);return}
+  }catch(err){fail('Couldn’t save the password: '+errText(err));return}
+  if(kind==='chpw'){closeSheet();toast('Password changed.');return}
+  AUTH.recovering=false;toast('Password saved.');
+  const{data}=await sbClient.auth.getSession();
+  if(data&&data.session)afterSignIn(data.session,true).catch(e=>gate('signin','Couldn’t finish signing in: '+errText(e)));else gate('signin','Password saved. Sign in with it now.');
 },true);
 document.addEventListener('keydown',e=>{
   if(!PIN_VIEWS[AUTH.view]||e.target.matches('input'))return;
-  if(/^[0-9]$/.test(e.key))pinKey(e.key);else if(e.key==='Backspace')pinKey('del');
+  if(/^[0-9]$/.test(e.key))pinKey(e.key).catch(gateFail);else if(e.key==='Backspace')pinKey('del').catch(gateFail);
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){hiddenAt=Date.now();return}
