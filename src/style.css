@@ -507,3 +507,27 @@ body.gated #scroll,body.gated #tabs,body.gated #layer{visibility:hidden}
 /* stay-unlocked choices: 2x2 so labels fit on a phone */
 .relockseg{display:grid!important;grid-template-columns:1fr 1fr;gap:6px}
 .relockseg button{min-height:44px;white-space:nowrap}
+
+/* weather panel */
+.wxsheet{padding-bottom:4px}
+.wxnow{display:flex;align-items:center;gap:14px;margin:4px 2px 6px}
+.wxbig{font-size:52px;line-height:1}
+.wxtemp{font-size:44px;font-weight:900;line-height:46px;color:var(--head)}
+.wxsec{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--cap);margin:14px 2px 8px}
+.wxhours{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.wxh{flex:none;width:58px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 0;border-radius:16px;background:var(--surface);scroll-snap-align:start}
+.wxh:first-child{background:var(--tint)}
+.wxht{font-size:13px;font-weight:700;color:var(--body)}
+.wxhe{font-size:24px;line-height:28px}
+.wxhp{font-size:11px;font-weight:800;color:#0284C7;min-height:14px}
+.wxh b{font-size:17px;font-weight:900;color:var(--head)}
+.wxdays{background:var(--surface);border-radius:18px;padding:2px 14px}
+.wxd{display:grid;grid-template-columns:58px 30px 38px 34px 1fr 34px;align-items:center;gap:6px;min-height:46px}
+.wxd+.wxd{border-top:1px solid var(--div)}
+.wxdn{font-weight:800;color:var(--head);font-size:16px}
+.wxde{font-size:22px}
+.wxdp{font-size:12px;font-weight:800;color:#0284C7}
+.wxdl{text-align:right;color:var(--cap);font-weight:700}
+.wxdh{font-weight:900;color:var(--head)}
+.wxbarr{position:relative;height:6px;border-radius:3px;background:var(--div)}
+.wxbarr i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#38BDF8,#F59E0B)}

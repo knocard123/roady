@@ -531,7 +531,7 @@ const ACT={
     const q=el.dataset.q,label=el.dataset.label||q;
     openAsk();logSearch(`${label} near me`);addMsg('u',`${label} near me`);placesSearch(q,false,q);
   },
-  wx:()=>loadWx(true),
+  wx:()=>{if(!WX){loadWx(true);return}weatherSheet();if(Date.now()-(WX.at||0)>10*6e4)loadWx(false)},
   traffic:el=>{let d=null;try{d=JSON.parse(el.dataset.dest)}catch(e){}if(d)trafficSheet(d)},
   traffichome:async()=>{
     const h=commuteHot();if(h){trafficSheet({name:h.name,addr:h.addr});return}
@@ -730,12 +730,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(LISTEN){ACT.canc
 const placeName=g=>{const a=(g&&g.address)||{};return a.city||a.town||a.village||a.hamlet||a.suburb||a.municipality||a.county||'Near you'};
 async function wxFor(lat,lng,city,exact){
   const [w,g]=await Promise.all([
-    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,is_day&temperature_unit=fahrenheit`).then(r=>r.json()),
+    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation_probability,is_day&forecast_hours=24&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=auto&temperature_unit=fahrenheit`).then(r=>r.json()),
     city?Promise.resolve(null):fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&format=jsonv2&zoom=10&addressdetails=1`).then(r=>r.json()).catch(()=>({}))
   ]);
   if(!exact&&WX&&WX.exact)return;
-  WX={lat,lng,t:Math.round(w.current.temperature_2m),desc:WMO(w.current.weather_code,w.current.is_day),city:city||placeName(g),exact};
-  WX_ERR=false;if(cur().s==='home')render();
+  WX={lat,lng,t:Math.round(w.current.temperature_2m),desc:WMO(w.current.weather_code,w.current.is_day),code:w.current.weather_code,day:w.current.is_day,city:city||placeName(g),exact,at:Date.now(),hourly:w.hourly||null,daily:w.daily||null};
+  WX_ERR=false;if(cur().s==='home')render();if(LAYER.includes('wxsheet'))weatherSheet();
 }
 /* weather shows the moment the app opens: first for your approximate area (from your connection),
    then for your exact spot once the phone shares GPS */
@@ -994,3 +994,28 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){hiddenAt=Date.now();return}
   if(AUTH.user&&!AUTH.view&&AUTH.pinHash&&hiddenAt&&needsLock(Date.now()-hiddenAt))lockScreen();
 });
+
+/* ---- weather panel: next 24 hours and 7-day highs/lows (Open-Meteo, free, no key) ---- */
+const wxEmoji=(c,day=1)=>c===0?(day?'☀️':'🌙'):c<=2?(day?'⛅':'☁️'):c===3?'☁️':c<=48?'🌫️':c<=67?'🌧️':c<=77?'🌨️':c<=82?'🌦️':'⛈️';
+const hrLabel=(s,i)=>i===0?'Now':new Date(s).toLocaleTimeString('en-US',{hour:'numeric'});
+const dayLabel=(s,i)=>{if(i===0)return 'Today';const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-US',{weekday:'short'})};
+function weatherSheet(){
+  const w=WX,h=w.hourly,d=w.daily;
+  const hi=d?Math.round(d.temperature_2m_max[0]):null,lo=d?Math.round(d.temperature_2m_min[0]):null;
+  const hours=h?h.time.map((s,i)=>{const p=h.precipitation_probability?h.precipitation_probability[i]:0;
+    return `<div class="wxh"><span class="wxht">${hrLabel(s,i)}</span><span class="wxhe">${wxEmoji(h.weather_code[i],h.is_day[i])}</span>${p>=20?`<span class="wxhp">${p}%</span>`:'<span class="wxhp"></span>'}<b>${Math.round(h.temperature_2m[i])}°</b></div>`}).join(''):'';
+  let days='';
+  if(d){
+    const mn=Math.min(...d.temperature_2m_min),mx=Math.max(...d.temperature_2m_max),span=Math.max(1,mx-mn);
+    days=d.time.map((s,i)=>{const l=d.temperature_2m_min[i],x=d.temperature_2m_max[i],p=d.precipitation_probability_max?d.precipitation_probability_max[i]:0;
+      return `<div class="wxd"><span class="wxdn">${dayLabel(s,i)}</span><span class="wxde">${wxEmoji(d.weather_code[i],1)}</span><span class="wxdp">${p>=20?p+'%':''}</span><span class="wxdl">${Math.round(l)}°</span><span class="wxbarr"><i style="left:${(l-mn)/span*100}%;width:${Math.max(6,(x-l)/span*100)}%"></i></span><span class="wxdh">${Math.round(x)}°</span></div>`}).join('');
+  }
+  const mins=Math.round((Date.now()-(w.at||Date.now()))/6e4);
+  sheet(`<div class="wxsheet"><div class="wxnow"><span class="wxbig">${wxEmoji(w.code??0,w.day??1)}</span><div class="grow"><div class="wxtemp">${w.t}°</div><div class="h3">${esc(w.desc)}</div><div class="cap">${esc(w.city)}${hi!=null?` · H ${hi}° L ${lo}°`:''}</div></div></div>
+  ${hours?`<div class="wxsec">Next 24 hours</div><div class="wxhours">${hours}</div>`:''}
+  ${days?`<div class="wxsec">7-day forecast</div><div class="wxdays">${days}</div>`:''}
+  <div class="cap" style="text-align:center;margin-top:10px">${mins<1?'Updated just now':`Updated ${mins} min ago`} · Open-Meteo${w.exact?'':' · approximate location'}</div></div>`);
+}
+/* keep the weather current while Roady stays open */
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!WX||Date.now()-(WX.at||0)>10*6e4))loadWx(false)});
+setInterval(()=>{if(!document.hidden)loadWx(false)},15*6e4);

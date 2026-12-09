@@ -112,7 +112,7 @@ let WX_ERR=false;
 const commuteHot=()=>{const w=S.hot.find(h=>h.id==='w'&&h.addr),h=S.hot.find(h=>h.id==='h'&&h.addr);return (new Date().getHours()<12?w||h:h||w)||S.hot.find(x=>x.addr)||null};
 /* weather lives in a small pill on the header; the middle bar is just traffic */
 function wxPill(){
-  return `<button class="wxbar" data-act="wx" aria-label="Weather, tap to refresh"><img src="${UI.sun}" alt="">${WX?`<b>${WX.t}°</b><span>${esc(WX.desc)}</span><i>·</i><span class="wxcity">${esc(WX.city)}</span>`:`<span>${WX_ERR?'Weather unavailable · tap to retry':'Getting local weather…'}</span>`}</button>`;
+  return `<button class="wxbar" data-act="wx" aria-label="Weather, tap for forecast"><img src="${UI.sun}" alt="">${WX?`<b>${WX.t}°</b><span>${esc(WX.desc)}</span><i>·</i><span class="wxcity">${esc(WX.city)}</span>`:`<span>${WX_ERR?'Weather unavailable · tap to retry':'Getting local weather…'}</span>`}</button>`;
 }
 function trafficBar(){
   const ch=commuteHot();
