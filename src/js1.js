@@ -27,7 +27,7 @@ function seed(){
   return {
     v:1,onboarded:true,name:'Rob',theme:'light',drive:false,template:'classic',
     nav:'waze',avoid:false,voiceOn:true,
-    hot:[{id:'h',name:'Home',emoji:'🏠',addr:'',mins:''},{id:'w',name:'Work',emoji:'💼',addr:'',mins:''},{id:'k',name:'Kids',emoji:'🎒',addr:'',mins:''}],
+    hot:[{id:'h',name:'Home',emoji:'🏠',addr:'',mins:''},{id:'w',name:'Work',emoji:'💼',addr:'',mins:''},{id:'rv',name:'RV',emoji:'🚐',addr:'',mins:''}],
     favs,
     folders:[
       {id:uid(),name:'Restaurants',emoji:'🍽️',items:[id("Carrie"),id('Brooklyn'),id('La Marsa')]},

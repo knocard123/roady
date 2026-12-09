@@ -44,8 +44,9 @@ const navInd=()=>`<button class="navind" data-act="navsheet" aria-label="Preferr
 function hotRow(){
   const hs=hotN();
   return `<div class="hot ${hs.length===4?'n4':''}" style="--n:${hs.length}">`+hs.map(h=>{
-    const inner=`${emo(h.emoji)}${esc(h.name)}<small>${h.addr?(h.mins?esc(h.mins)+' min typical':'Tap to go'):'Set address'}</small>`;
-    return h.addr?goLink({name:h.name,addr:h.addr},'hotbtn',inner,{})+'' :`<button class="hotbtn" data-act="edithot" data-id="${h.id}">${inner}</button>`;
+    const rvMode=h.id==='rv';
+    const inner=`${emo(h.emoji)}${esc(h.name)}<small>${rvMode?'Quick menu':h.addr?(h.mins?esc(h.mins)+' min typical':'Tap to go'):'Set address'}</small>`;
+    return rvMode?`<button class="hotbtn" data-act="rvmenu">${inner}</button>`:h.addr?goLink({name:h.name,addr:h.addr},'hotbtn',inner,{})+'' :`<button class="hotbtn" data-act="edithot" data-id="${h.id}">${inner}</button>`;
   }).join('').replace(/<a class="hotbtn"/g,m=>m)+`</div>`;
 }
 function hotRowWithLP(){return hotRow().replace(/<a class="hotbtn" /g,'<a class="hotbtn" data-lp="1" ').replace(/<button class="hotbtn" /g,'<button class="hotbtn" data-lp="1" ')}
@@ -268,7 +269,7 @@ function cardHtml(c){
     if(c.done)return '';
     return `<div class="catpick">${c.cat==='food'?`<div class="seg catmode">${[['near','Closest'],['best','Top rated']].map(([v,l])=>`<button class="${CATMODE===v?'on':''}" data-act="catmode" data-v="${v}">${l}</button>`).join('')}</div>`:''}
     <div class="fuelbig catbig">${CATS[c.cat].map(([l],i)=>`<button data-act="catgo" data-cat="${c.cat}" data-i="${i}">${esc(l)}</button>`).join('')}</div>
-    <form class="row" data-form="catsearch" data-cat="${c.cat}" style="gap:8px"><input class="input grow" name="q" autocomplete="off" enterkeyhint="search" placeholder="${c.cat===’food’?’Or type a kind of food’:c.cat===’dog’?’Or type a park name or city’:’Or type what you\’re shopping for’}" aria-label="Search"><button class="btn primary sm">Find</button></form></div>`;
+    <form class="row" data-form="catsearch" data-cat="${c.cat}" style="gap:8px"><input class="input grow" name="q" autocomplete="off" enterkeyhint="search" placeholder="${c.cat==='food'?'Or type a kind of food':c.cat==='dog'?'Or type a park name or city':'Or type what you\'re shopping for'}" aria-label="Search"><button class="btn primary sm">Find</button></form></div>`;
   }
   if(c.k==='estate'){
     return `<div class="card stack" style="padding:14px">${c.w?`<a class="btn primary block estbtn" href="${esc(c.w.url)}" target="_blank" rel="noopener">🏷️ Estate sales near ${esc(c.w.label)}</a><div class="cap" style="text-align:center">Opens EstateSales.NET${c.w.zip?' (about 30 miles around that ZIP)':''}</div>`:''}

@@ -24,7 +24,7 @@ function findPlaces(text){
 }
 function pickHot(text){
   const l=toks(text);
-  return S.hot.find(h=>{const n=toks(h.name);return n.length&&n.every(w=>l.includes(w))})||(l.includes('kid')?S.hot.find(h=>/kid/i.test(h.name)):null)||null;
+  return S.hot.find(h=>{const n=toks(h.name);return n.length&&n.every(w=>l.includes(w))})||(l.includes('rv')||l.includes('camper')||l.includes('rig')?S.hot.find(h=>h.id==='rv'):null)||null;
 }
 
 /* "Can you show me the closest Five Below near me?" -> "Five Below" */
@@ -61,12 +61,12 @@ function localIntent(raw){
   if(/\b(back to my car|find my car|where('s| is) my car|where did i park|take me to my car)\b/.test(l))return{type:'backcar'};
   let m2;
   if((m2=t.match(/\b(?:set|update|change)\b.{0,20}\b(home|work|kids?|family|school)\b.{0,10}\bto\b\s+(.+)/i))){
-    const slot={home:'h',work:'w',kids:'k',kid:'k',family:'k',school:'k'}[m2[1].toLowerCase()]||'h';
+    const slot={home:'h',work:'w',rv:'rv',camper:'rv',rig:'rv'}[m2[1].toLowerCase()]||'h';
     const addr=m2[2].trim().replace(/[.?!]+$/,'');
     if(addr.length>3)return{type:'setaddr',slot,addr};
   }
   if((m2=t.match(/^(?:my|our)\s+(home|house|work|office|kids?|family)\b.{0,15}(?:is|are)\s+(?:at\b|on\b|in\b)?\s*(.+)/i))){
-    const slot={home:'h',house:'h',work:'w',office:'w',kids:'k',kid:'k',family:'k'}[m2[1].toLowerCase()]||'h';
+    const slot={home:'h',house:'h',work:'w',office:'w',rv:'rv',camper:'rv',rig:'rv'}[m2[1].toLowerCase()]||'h';
     const addr=m2[2].trim().replace(/[.?!]+$/,'');
     if(addr.length>3)return{type:'setaddr',slot,addr};
   }
@@ -395,8 +395,8 @@ async function runIntent(a,text){
     if(a.k==='avoid'){S.avoid=a.v;addMsg('a',`Avoid highways is ${a.v?'on. Google Maps honors it fully, Waze and Apple Maps only partly.':'off.'}`)}
     save();render();say(convo[convo.length-1].t);break}
   case'setaddr':{
-    const h=S.hot.find(x=>x.id===a.slot)||(a.slot==='k'?S.hot.find(x=>/kid/i.test(x.name)):null);
-    if(!h){addMsg('a','I couldn’t match that to Home, Work, or Kids. Tap a hot button to edit it directly.');break}
+    const h=S.hot.find(x=>x.id===a.slot)||(a.slot==='rv'?S.hot.find(x=>x.id==='rv'):null);
+    if(!h){addMsg('a','I couldn\'t match that to Home, Work, or RV. Tap a hot button to edit it directly.');break}
     h.addr=a.addr;save();
     addMsg('a',`Got it — ${esc(h.name)} is now set to ${esc(a.addr)}.`);
     say(`${h.name} updated.`);render();break}
@@ -611,6 +611,7 @@ const ACT={
   delfolder:el=>{S.folders=S.folders.filter(f=>f.id!==el.dataset.id);save();render();toast('Folder removed. Its places are still in your favorites.')},
   unshortcut:el=>{S.shortcuts=S.shortcuts.filter(x=>x!==el.dataset.id);save();render()},
   edithot:el=>hotSheet(el.dataset.id),
+  rvmenu:()=>{sheet(`<h2 class="h2" style="margin-bottom:16px">🚐 RV Quick Menu</h2><div class="tiles" style="grid-template-columns:repeat(3,1fr);gap:10px">${[['☕','Coffee','nearby','coffee'],['🍽️','Food','catpick','food'],['🐕','Dog Stops','catpick','dog'],['🚻','Rest Stops','nearby','rest area truck stop'],['🏨','Hotels','nearby','hotel']].map(([ic,lbl,act,k])=>`<button class="tile" data-act="${act}" ${act==='catpick'?`data-k="${k}"`:`data-q="${k}" data-label="${lbl}"`} data-closesheet="1">${ic}<span>${lbl}</span></button>`).join('')}</div>`)},
   mvup:el=>moveItem(el,-1),mvdn:el=>moveItem(el,1),
   rmplace:el=>{const w=el.dataset.w;if(w==='top')S.shortcuts=S.shortcuts.filter(x=>x!==el.dataset.id);else{const f=S.folders.find(x=>x.id===w);if(f)f.items=f.items.filter(x=>x!==el.dataset.id)}save();render()},
   addshort:el=>{S.shortcuts.push(el.dataset.id);save();render()},
@@ -718,7 +719,7 @@ document.addEventListener('click',e=>{
   const s=e.target.closest('a[data-stop]');
   if(s){const lt=activeTrip();if(lt&&lt.name!==s.dataset.stop){S.resume={stop:s.dataset.stop,name:lt.name,addr:lt.addr,area:lt.area,id:lt.id};save()}setTimeout(()=>{resumeSheet()},500);return}
   const el=e.target.closest('[data-act]');
-  if(el&&ACT[el.dataset.act]){if(el.tagName==='A')return;ACT[el.dataset.act](el,e)}
+  if(el&&ACT[el.dataset.act]){if(el.tagName==='A')return;if(el.dataset.closesheet)closeSheet();ACT[el.dataset.act](el,e)}
 });
 document.addEventListener('submit',e=>{
   const f=e.target.closest('[data-form]');if(!f)return;e.preventDefault();
