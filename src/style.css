@@ -537,3 +537,6 @@ body.gated #scroll,body.gated #tabs,body.gated #layer{visibility:hidden}
 .kbbtn .ic{width:24px;height:24px;stroke-width:2}
 .drive .kbbtn{left:calc(50% + 30px);top:10px}
 .pacts .btn{white-space:nowrap}
+
+/* answers in the Roady pop-up keep their full height; the pop-up scrolls instead of squeezing them */
+.askbody>*{flex-shrink:0}
