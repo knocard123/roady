@@ -267,7 +267,7 @@ async function aiRoute(text){
   if(!AI_OK||!/^https?:/.test(location.protocol))return null;
   const hist=convo.filter(m=>!m.busy&&m.t).slice(-9,-1).map(m=>({r:m.r,t:m.t}));
   try{
-    const r=await fetch('/.netlify/functions/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    const r=await fetch('/.netlify/functions/ask',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+AUTH.token},body:JSON.stringify({
       text,history:hist,nav:sessionNav||S.nav,active:ctx.place?ctx.place.name:'',
       saved:S.favs.map(x=>({id:x.id,name:x.name,cat:x.cat,area:x.area,note:x.note,aliases:x.aliases})),
       hot:S.hot.map(h=>({id:h.id,name:h.name,addr:h.addr})),
@@ -761,7 +761,7 @@ function openFromLink(){
   }catch(e){}
 }
 async function boot(){
-  render();loadWx(false);openFromLink();
+  render();authStart();loadWx(false);openFromLink();
   if(window.claude&&claude.use){
     claude.use('sample').then(s=>{SAMPLE=s}).catch(()=>{});
     claude.use('tts').then(t=>{TTS=t}).catch(()=>{});
@@ -810,3 +810,150 @@ document.addEventListener('focusout',e=>{if(e.target===acInput)setTimeout(acHide
 document.addEventListener('scroll',acHide,true);
 
 document.addEventListener('click',e=>{if(e.target.closest('a[data-cf]')){const c=openCard('confirm');PEND=null;if(c)setTimeout(()=>{c.done='yes';if(ASKOPEN)paintLayer();else render()},400)}});
+
+/* ---- sign-in, 4-digit PIN lock and Face ID ---- */
+const PIN_LS='roady.pin',FID_LS='roady.fid',LOCK_AFTER=5*60*1000;
+const lsGet=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}};
+const lsSet=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const FACE_SVG='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M12 9v4h-1M9 16c1.6 1.2 4.4 1.2 6 0"/></svg>';
+const DEL_SVG='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="M12 10l4 4M16 10l-4 4"/></svg>';
+const PIN_VIEWS={pin:'Enter your PIN',oldpin:'Enter your current PIN',setpin:'Create a 4-digit PIN',setpin2:'Enter the same PIN again'};
+let hiddenAt=0;
+
+async function pinHashOf(pin){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(AUTH.user.id+':'+pin));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function gate(view,msg){AUTH.view=view;AUTH.msg=msg||'';AUTH.entry='';paintGate()}
+function unlock(){AUTH.view=null;AUTH.entry='';AUTH.fails=0;AUTH.changing=false;paintGate();render()}
+function lockScreen(){gate('pin');if(lsGet(FID_LS))faceUnlock(true)}
+
+async function authStart(){
+  gate('loading');
+  if(!sbClient){gate('signin','Can’t reach Roady’s server. Check your connection and reload.');return}
+  sbClient.auth.onAuthStateChange((ev,session)=>{if(session){AUTH.token=session.access_token;AUTH.user=session.user}});
+  let session=null;try{session=(await sbClient.auth.getSession()).data.session}catch(e){}
+  if(!session){gate('signin');return}
+  await afterSignIn(session,false);
+}
+async function afterSignIn(session,fresh){
+  AUTH.user=session.user;AUTH.token=session.access_token;AUTH.email=session.user.email||'';
+  let ph=lsGet(PIN_LS);
+  try{ph=await cloudLoad();lsSet(PIN_LS,ph)}catch(e){}
+  AUTH.pinHash=ph;render();
+  if(!ph){gate('setpin');return}
+  if(fresh){unlock();return}
+  lockScreen();
+}
+async function doSignIn(email,pw){
+  AUTH.email=email;AUTH.msg='Signing in…';paintGate();
+  const{data,error}=await sbClient.auth.signInWithPassword({email,password:pw});
+  if(error){gate('signin',/invalid/i.test(error.message)?'Email or password is wrong.':error.message);return}
+  await afterSignIn(data.session,true);
+}
+async function signOut(msg){
+  try{await sbClient.auth.signOut()}catch(e){}
+  AUTH.user=null;AUTH.token='';AUTH.pinHash='';lsSet(PIN_LS,'');gate('signin',msg||'');
+}
+async function faceUnlock(auto){
+  const id=lsGet(FID_LS);if(!id||!window.PublicKeyCredential)return;
+  try{
+    await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:unb64(id)}],userVerification:'required',timeout:60000}});
+    unlock();
+  }catch(e){if(!auto){AUTH.msg='Face ID didn’t work. Enter your PIN.';paintGate()}}
+}
+async function faceEnroll(){
+  if(!window.PublicKeyCredential){toast('Face ID isn’t available in this browser.');return}
+  try{
+    const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'Roady',id:location.hostname},
+      user:{id:new TextEncoder().encode(AUTH.user.id),name:AUTH.user.email||'Roady',displayName:S.name||'Roady'},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},timeout:60000}});
+    lsSet(FID_LS,b64(c.rawId));toast('Face ID is on.');
+  }catch(e){toast('Face ID wasn’t turned on.')}
+  render();
+}
+async function pinKey(k){
+  if(!PIN_VIEWS[AUTH.view])return;
+  if(k==='del'){AUTH.entry=AUTH.entry.slice(0,-1);paintGate();return}
+  if(AUTH.entry.length>=4)return;
+  AUTH.entry+=k;AUTH.msg='';paintGate();
+  if(AUTH.entry.length<4)return;
+  const pin=AUTH.entry;await new Promise(r=>setTimeout(r,150));
+  if(AUTH.view==='pin'){
+    if(await pinHashOf(pin)===AUTH.pinHash){unlock();return}
+    AUTH.fails++;
+    if(AUTH.fails>=5){await signOut('Too many wrong PINs. Sign in with your password.');return}
+    AUTH.entry='';AUTH.msg=`Wrong PIN. ${5-AUTH.fails} ${5-AUTH.fails===1?'try':'tries'} left.`;paintGate();return}
+  if(AUTH.view==='oldpin'){if(await pinHashOf(pin)===AUTH.pinHash)gate('setpin');else{AUTH.entry='';AUTH.msg='That’s not your current PIN.';paintGate()}return}
+  if(AUTH.view==='setpin'){AUTH.first=pin;gate('setpin2');return}
+  if(AUTH.view==='setpin2'){
+    if(pin!==AUTH.first){AUTH.first='';gate('setpin','Those didn’t match. Try again.');return}
+    const h=await pinHashOf(pin);AUTH.first='';
+    const r=await sbClient.from('roady_user_state').upsert({user_id:AUTH.user.id,pin_hash:h},{onConflict:'user_id'}).catch(e=>({error:e}));
+    if(r.error){gate('setpin','Couldn’t save your PIN. Check your connection.');return}
+    AUTH.pinHash=h;lsSet(PIN_LS,h);toast('PIN saved.');unlock();
+  }
+}
+function paintGate(){
+  const g=$('#gate');if(!g)return;
+  const v=AUTH.view;document.body.classList.toggle('gated',!!v);
+  if(!v){g.innerHTML='';return}
+  const hero=`<div class="gatehero"><img src="${UI.hero}" alt="Roady"></div>`;
+  const msg=AUTH.msg?`<div class="pinmsg ${/…$/.test(AUTH.msg)?'info':''}" role="alert">${esc(AUTH.msg)}</div>`:'<div class="pinmsg"></div>';
+  if(v==='loading'){g.innerHTML=hero;return}
+  if(v==='signin'){
+    g.innerHTML=hero+`<form class="gatebody stack" data-form="signin"><div class="pintitle">Sign in to Roady</div>${msg}
+    <input class="input" name="email" type="email" autocomplete="username" inputmode="email" placeholder="Email" aria-label="Email" value="${esc(AUTH.email)}" required>
+    <input class="input" name="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+    <button class="btn primary block">Sign in</button></form>`;return}
+  const fid=v==='pin'&&lsGet(FID_LS)&&window.PublicKeyCredential;
+  const keys=['1','2','3','4','5','6','7','8','9'].map(n=>`<button data-gk="${n}">${n}</button>`).join('')
+    +(fid?`<button class="ghost" data-ga="face" aria-label="Unlock with Face ID">${FACE_SVG}</button>`:'<span></span>')
+    +`<button data-gk="0">0</button><button class="ghost" data-gk="del" aria-label="Delete">${DEL_SVG}</button>`;
+  const link=v==='pin'?`<button class="gatelink" data-ga="usepw">Sign in with password instead</button>`
+    :AUTH.changing?`<button class="gatelink" data-ga="cancelpin">Cancel</button>`:'';
+  g.innerHTML=hero+`<div class="gatebody"><div class="pintitle">${PIN_VIEWS[v]}</div>
+  <div class="pindots" aria-label="${AUTH.entry.length} of 4 digits entered">${[0,1,2,3].map(i=>`<i class="${i<AUTH.entry.length?'on':''}"></i>`).join('')}</div>${msg}
+  <div class="pinpad">${keys}</div>${link}</div>`;
+}
+function securityCard(){
+  if(!AUTH.user)return '';
+  const fid=!!lsGet(FID_LS),can=!!window.PublicKeyCredential;
+  return `<div class="card stack"><h3 class="h3">Sign-in and security</h3><div class="cap">Signed in as ${esc(AUTH.user.email||'')}</div>
+  <button class="row between" style="width:100%;min-height:56px;text-align:left" data-ga="fid" role="switch" aria-checked="${fid}"><div><div class="h3">Unlock with Face ID</div><div class="cap">${can?'Opens Roady with your face instead of the PIN screen. The PIN still works as a backup.':'Not available in this browser.'}</div></div><span class="toggle ${fid?'on':''}"></span></button>
+  <button class="btn secondary block" data-ga="chpin">Change PIN</button>
+  <button class="btn secondary block" data-ga="chpw">Change password</button>
+  <button class="btn secondary block" data-ga="lock">Lock Roady now</button>
+  <button class="btn danger block" data-ga="signout">Sign out</button></div>`;
+}
+document.addEventListener('click',e=>{
+  const k=e.target.closest('[data-gk]');if(k){pinKey(k.dataset.gk);return}
+  const a=e.target.closest('[data-ga]');if(!a)return;
+  switch(a.dataset.ga){
+  case'face':faceUnlock(false);break;
+  case'usepw':signOut('');break;
+  case'cancelpin':unlock();break;
+  case'fid':if(lsGet(FID_LS)){lsSet(FID_LS,'');toast('Face ID is off.');render()}else faceEnroll();break;
+  case'chpin':AUTH.changing=true;gate('oldpin');break;
+  case'lock':lockScreen();break;
+  case'signout':signOut('');break;
+  case'chpw':sheet(`<h2 class="h2">Change password</h2><form class="stack" data-form="chpw" style="margin-top:12px"><input class="input" name="pw" type="password" autocomplete="new-password" minlength="8" placeholder="New password (8+ characters)" aria-label="New password" required><input class="input" name="pw2" type="password" autocomplete="new-password" minlength="8" placeholder="Type it again" aria-label="Confirm new password" required><button class="btn primary block">Save password</button></form>`);break;
+  }
+});
+window.addEventListener('submit',async e=>{
+  const f=e.target.closest('[data-form="signin"],[data-form="chpw"]');if(!f)return;
+  e.preventDefault();e.stopPropagation();
+  const fd=Object.fromEntries(new FormData(f).entries());
+  if(f.dataset.form==='signin'){doSignIn(String(fd.email||'').trim(),String(fd.password||''));return}
+  if(fd.pw!==fd.pw2){toast('Those passwords didn’t match.');return}
+  const{error}=await sbClient.auth.updateUser({password:fd.pw});
+  if(error){toast(error.message);return}
+  closeSheet();toast('Password changed.');
+},true);
+document.addEventListener('keydown',e=>{
+  if(!PIN_VIEWS[AUTH.view]||e.target.matches('input'))return;
+  if(/^[0-9]$/.test(e.key))pinKey(e.key);else if(e.key==='Backspace')pinKey('del');
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){hiddenAt=Date.now();return}
+  if(AUTH.user&&!AUTH.view&&AUTH.pinHash&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER)lockScreen();
+});

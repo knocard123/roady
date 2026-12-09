@@ -52,11 +52,24 @@ const clip = (v, n) => String(v ?? "").slice(0, n);
 // The endpoint spends the owner's Anthropic credit, so only the Roady site (and its deploy previews) may call it.
 const ALLOWED_ORIGIN = /^https:\/\/(([a-z0-9-]+--)?roady(ai|maps)\.netlify\.app|roadymaps\.getaiautomated\.com)$/;
 
+// Only Roady users signed in through Supabase may spend Claude credits.
+const SB_URL = "https://mpwayljulacysqktaafc.supabase.co";
+const SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wd2F5bGp1bGFjeXNxa3RhYWZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAxMDU1MTQsImV4cCI6MjEwNTY4MTUxNH0.BwUQ7jDllfVVZCEB6sjvewIouGzInWEkL_YCXqYdNfg";
+async function signedIn(req) {
+  const auth = req.headers.get("authorization") || "";
+  if (!/^Bearer\s+\S{20,}/.test(auth)) return false;
+  try {
+    const r = await fetch(`${SB_URL}/auth/v1/user`, { headers: { Authorization: auth, apikey: SB_ANON } });
+    return r.ok;
+  } catch { return false; }
+}
+
 export default async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const origin = req.headers.get("origin");
   if (origin && !ALLOWED_ORIGIN.test(origin)) return json({ error: "forbidden" }, 403);
   if (!process.env.ANTHROPIC_API_KEY) return json({ error: "not_configured" }, 503);
+  if (!(await signedIn(req))) return json({ error: "unauthorized" }, 401);
 
   let body;
   try {

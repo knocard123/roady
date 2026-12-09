@@ -47,36 +47,30 @@ let persistOK=true;
 
 const SB_URL='https://mpwayljulacysqktaafc.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1wd2F5bGp1bGFjeXNxa3RhYWZjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAxMDU1MTQsImV4cCI6MjEwNTY4MTUxNH0.BwUQ7jDllfVVZCEB6sjvewIouGzInWEkL_YCXqYdNfg';
-const DID_KEY='roady.did';
-let sbClient=null,deviceId='';
-try{
-  deviceId=localStorage.getItem(DID_KEY);
-  if(!deviceId){deviceId=crypto.randomUUID?crypto.randomUUID():'d-'+uid()+uid();localStorage.setItem(DID_KEY,deviceId)}
-  if(typeof supabase!=='undefined')sbClient=supabase.createClient(SB_URL,SB_KEY);
-}catch(e){}
+let sbClient=null;
+try{if(typeof supabase!=='undefined')sbClient=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'roady.auth'}})}catch(e){}
+/* signed-in user; view = which lock screen is showing (null = unlocked) */
+const AUTH={user:null,token:'',pinHash:'',view:'loading',entry:'',msg:'',fails:0,first:'',changing:false,email:''};
 
 let _saveTimer=null;
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){persistOK=false}
-  if(sbClient&&deviceId){clearTimeout(_saveTimer);_saveTimer=setTimeout(cloudSave,2000)}
+  if(sbClient&&AUTH.user){clearTimeout(_saveTimer);_saveTimer=setTimeout(cloudSave,2000)}
 }
 async function cloudSave(){
-  if(!sbClient||!deviceId)return;
-  try{await sbClient.from('roady_state').upsert({device_id:deviceId,state:S,updated_at:new Date().toISOString()},{onConflict:'device_id'})}catch(e){}
+  if(!sbClient||!AUTH.user)return;
+  try{S._cloudT=Date.now();localStorage.setItem(KEY,JSON.stringify(S));
+    await sbClient.from('roady_user_state').upsert({user_id:AUTH.user.id,state:S,updated_at:new Date().toISOString()},{onConflict:'user_id'})}catch(e){}
 }
+/* pulls this user's places; on first sign-in, uploads what this phone already has. Returns the saved PIN hash. */
 async function cloudLoad(){
-  if(!sbClient||!deviceId)return;
-  try{
-    const{data}=await sbClient.from('roady_state').select('state,updated_at').eq('device_id',deviceId).maybeSingle();
-    if(data&&data.state&&data.state.v===1){
-      const local=localStorage.getItem(KEY);
-      const localT=local?JSON.parse(local)._cloudT||0:0;
-      const cloudT=new Date(data.updated_at).getTime();
-      if(cloudT>localT){S=data.state;S._cloudT=cloudT;save();if(typeof render==='function')render()}
-    }
-  }catch(e){}
+  const{data,error}=await sbClient.from('roady_user_state').select('state,pin_hash,updated_at').eq('user_id',AUTH.user.id).maybeSingle();
+  if(error)throw error;
+  if(!data){S._cloudT=Date.now();const r=await sbClient.from('roady_user_state').insert({user_id:AUTH.user.id,state:S});if(r.error)throw r.error;return ''}
+  const cloudT=new Date(data.updated_at).getTime();
+  if(data.state&&data.state.v===1&&cloudT>(S._cloudT||0)){S=data.state;S._cloudT=cloudT;if(!Array.isArray(S.searches))S.searches=[];try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+  return data.pin_hash||'';
 }
-setTimeout(cloudLoad,500);
 
 const fav=id=>S.favs.find(x=>x.id===id);
 const hotN=()=>S.hot.slice(0,4);
