@@ -540,3 +540,9 @@ body.gated #scroll,body.gated #tabs,body.gated #layer{visibility:hidden}
 
 /* answers in the Roady pop-up keep their full height; the pop-up scrolls instead of squeezing them */
 .askbody>*{flex-shrink:0}
+
+/* Restaurants / Shopping pickers */
+.catpick{display:flex;flex-direction:column;gap:10px}
+.catbig button{min-height:66px;font-size:18px;padding:6px 8px;text-align:center;line-height:22px}
+.catmode button{min-height:40px;font-weight:800}
+.estbtn{min-height:56px;font-size:17px}

@@ -152,7 +152,7 @@ function trafficSheet(dest){
 }
 const fmtDur=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
 function homeScreen(){
-  const recent=RECENT_CATS.map(c=>{const n=visitCount(c);return c.k==='gas'?tile(UI.gas,'Gas','Lowest','data-act="cheapgas"'):tile(UI[c.k],c.label,n?`${n} visit${n>1?'s':''}`:'Nearby',`data-act="nearby" data-q="${esc(c.q)}" data-label="${esc(c.label)}"`)}).join('');
+  const recent=RECENT_CATS.map(c=>{const n=visitCount(c);return c.k==='gas'?tile(UI.gas,'Gas','Lowest','data-act="cheapgas"'):c.k==='food'||c.k==='shop'?tile(UI[c.k],c.label,c.k==='food'?'Pick a kind':'Pick a kind',`data-act="catpick" data-k="${c.k}"`):tile(UI[c.k],c.label,n?`${n} visit${n>1?'s':''}`:'Nearby',`data-act="nearby" data-q="${esc(c.q)}" data-label="${esc(c.label)}"`)}).join('');
   const mine=[[UI.fav,'Favorites','data-act="tab" data-t="favs"'],[UI.saved,'Saved Places','data-act="customize"'],[UI.routes,'My Routes','data-act="tab" data-t="trips"'],[UI.hotel,'Hotels','data-act="nearby" data-q="hotels" data-label="Hotels"'],[UI.travel,'Travel','data-act="planner"']].map(([i,l,a])=>tile(i,l,'',a)).join('');
   return `${wxPill()}<header class="hero"><img src="${UI.hero}" alt="Roady, your driving co-pilot"><button class="burger" data-act="drawer" aria-label="Menu">${ic('menu')}</button><div class="hfade"></div></header>
   <form class="askbar" data-form="ask"><div class="askl"><div class="askrow">${ic('search','asks')}<span class="vdiv"></span><input id="askq" name="q" autocomplete="off" enterkeyhint="go" placeholder="Ask Roady anything" aria-label="Ask Roady anything"></div>${waveHtml()}</div><button type="button" class="bigmic" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button></form>
@@ -264,6 +264,16 @@ function profileScreen(){
 /* ---- chat / search (09, 10, 11, 16, 23) ---- */
 const SUGG=["Take me to work","Costco","I parked here","The pizza place in Birmingham","Find a Tim Hortons near me","Make Waze my default","Switch to dark mode"];
 function cardHtml(c){
+  if(c.k==='catpick'){
+    if(c.done)return '';
+    return `<div class="catpick">${c.cat==='food'?`<div class="seg catmode">${[['near','Closest'],['best','Top rated']].map(([v,l])=>`<button class="${CATMODE===v?'on':''}" data-act="catmode" data-v="${v}">${l}</button>`).join('')}</div>`:''}
+    <div class="fuelbig catbig">${CATS[c.cat].map(([l],i)=>`<button data-act="catgo" data-cat="${c.cat}" data-i="${i}">${esc(l)}</button>`).join('')}</div>
+    <form class="row" data-form="catsearch" data-cat="${c.cat}" style="gap:8px"><input class="input grow" name="q" autocomplete="off" enterkeyhint="search" placeholder="${c.cat==='food'?'Or type a kind of food':'Or type what you’re shopping for'}" aria-label="Search"><button class="btn primary sm">Find</button></form></div>`;
+  }
+  if(c.k==='estate'){
+    return `<div class="card stack" style="padding:14px">${c.w?`<a class="btn primary block estbtn" href="${esc(c.w.url)}" target="_blank" rel="noopener">🏷️ Estate sales near ${esc(c.w.label)}</a><div class="cap" style="text-align:center">Opens EstateSales.NET${c.w.zip?' (about 30 miles around that ZIP)':''}</div>`:''}
+    <form class="row" data-form="estatecity" style="gap:8px"><input class="input grow" name="q" autocomplete="off" enterkeyhint="search" placeholder="Another city or ZIP" aria-label="City or ZIP"><button class="btn secondary sm">Go</button></form></div>`;
+  }
   if(c.k==='confirm'){
     const app=c.app||S.nav,nm=NAVS[app].name;
     if(c.done)return `<div class="cap" style="padding:0 4px">${c.done==='yes'?'Sent to '+esc(nm)+'.':'Cancelled.'}</div>`;

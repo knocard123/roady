@@ -41,6 +41,7 @@ function cleanQuery(text){
 function localIntent(raw){
   const t=raw.trim(),l=t.toLowerCase().replace(/[’]/g,"'");
   let m;
+  if((m=t.match(/\bestate sales?\b(?:.*?\b(?:in|near|around)\s+(.{2,60}?))?[?.! ]*$/i)))return{type:'estate',place:m[1]&&!/^(me|here|my area|this area)$/i.test(m[1].trim())?m[1].trim():''};
   if(/^(?:(?:hey |ok |okay )?(?:roady[, ]*)?)?(?:(?:can you |could you |please )?(?:show|give|get|tell) me |what'?s |how'?s |check )?(?:the |today'?s )?(?:weather|forecast|temperature)(?:\s+(?:like|forecast|today|now|outside|right now))?(?:\s+(?:in|for|at|near|around)\s+(.{2,60}?))?[?.! ]*$/.test(l)){
     m=t.match(/\b(?:in|for|at|near|around)\s+(.{2,60}?)[?.! ]*$/i);return{type:'weather',place:m&&!/^(here|me|my area|this area)$/i.test(m[1])?m[1].trim():''}}
   if((m=l.match(/\b(make|set|change)\b.*\b(waze|google maps|apple maps)\b.*\b(default|preferred|main)/)))return{type:'setting',k:'nav',v:appKey(m[2])};
@@ -144,7 +145,7 @@ async function placesSearch(query,navVerb,raw,reply,best){
   if(best)query=query.replace(BEST_RE,'').replace(/\s{2,}/g,' ').trim()||query;
   const busy=addMsg('a','',[]);busy.busy=true;render();
   const pos=await getPos()||(WX?{lat:WX.lat,lng:WX.lng}:null);
-  const body={textQuery:query,maxResultCount:best?20:(pos?5:3)};
+  const body={textQuery:query,maxResultCount:best?20:(pos?8:5)};
   if(pos){body.locationBias={circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:best?16000:40000}};if(!best)body.rankPreference='DISTANCE'}
   try{
     const r=await fetch('https://places.googleapis.com/v1/places:searchText',{
@@ -164,7 +165,7 @@ async function placesSearch(query,navVerb,raw,reply,best){
       places=places.filter(p=>(p.userRatingCount||0)>=20&&(p.rating||0)>=4.0&&far(p)<=25).sort((a,b)=>score(b)-score(a)).slice(0,5);
     }else{
       if(pos)places.sort((a,b)=>far(a)-far(b));
-      places=places.slice(0,3);
+      places=places.slice(0,5);
     }
     if(!places.length){searchHandoff(query,`I couldn’t find ${query} close by. Want to try it in ${NAVS[sessionNav||S.nav].name}?`);render();return}
     LAST_PLACES=places.map(p=>placeData(p,pos));
@@ -330,7 +331,7 @@ async function runAI(o,text){
 }
 
 /* ---- run an intent ---- */
-const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr','weather'].includes(a.type)||(a.type==='nav'&&a.hot));
+const INSTANT=a=>a&&(['setting','park','backcar','setaddr','paste','navaddr','weather','estate'].includes(a.type)||(a.type==='nav'&&a.hot));
 /* search history: what you asked, when, and the city you were in */
 function searchLabel(q){
   const c=cleanQuery(q);if(!c)return q.slice(0,40);
@@ -394,6 +395,7 @@ async function runIntent(a,text){
     say(`${h.name} updated.`);render();break}
   case'park':return doPark();
   case'weather':return showWeather(a.place,'');
+  case'estate':return estateSales(a.place);
   case'backcar':{
     const p=S.parked;
     if(p&&p.lat!=null){addMsg('a','Starting a walk back to your car.');go('handoff',{dest:{name:'My parked car',lat:p.lat,lng:p.lng},app:S.nav,walk:true,note:'Walking directions'})}
@@ -566,6 +568,9 @@ const ACT={
   menudrive:()=>{S.drive=!S.drive;save();LAYER='';render();toast(S.drive?'Drive Mode is on. Bigger buttons, fewer distractions.':'Drive Mode is off.')},
   menuplans:()=>setTab('trips'),
   cheapgas:()=>fuelPick('Lowest gas near me'),
+  catpick:el=>{const cat=el.dataset.k,l=cat==='food'?'Restaurants':'Shopping';if(!ASKOPEN&&cur().s!=='chat')openAsk();logSearch(l+' near me');addMsg('u',l+' near me');const q=cat==='food'?'What are you in the mood for?':'What kind of shopping?';addMsg('a',q,[{k:'catpick',cat}]);say(q);render()},
+  catmode:el=>{CATMODE=el.dataset.v;try{localStorage.setItem('roady.catmode',CATMODE)}catch(e){}paintLayer();if(cur().s==='chat')render()},
+  catgo:el=>{const cat=el.dataset.cat,[l,q]=CATS[cat][+el.dataset.i],c=openCard('catpick');if(c)c.done=true;addMsg('u',l);if(q==='__estate'){estateSales('');return}placesSearch(q,false,l,'',cat==='food'&&CATMODE==='best')},
   fuelgo:el=>{const c=openCard('fuelpick');if(c)c.done=true;const k=el.dataset.k;addMsg('u',(FUELS.find(f=>f[0]===k)||FUELS[0])[1]);cheapGas('','',k)},
   cfno:()=>{const c=openCard('confirm');if(c)c.done='no';PEND=null;addMsg('a','Okay, I won’t open it. Where to instead?');say('Okay. Where to instead?');render()},
   gasfuel:el=>{S.fuel=el.dataset.k;save();paintLayer()},
@@ -992,6 +997,11 @@ document.addEventListener('click',e=>{
   }
 });
 window.addEventListener('submit',async e=>{
+  const sf=e.target.closest('[data-form="catsearch"],[data-form="estatecity"]');
+  if(sf){e.preventDefault();e.stopPropagation();const q=String(new FormData(sf).get('q')||'').trim();if(!q)return;
+    if(sf.dataset.form==='estatecity'){addMsg('u','Estate sales near '+q);estateSales(q);return}
+    const cat=sf.dataset.cat,c=openCard('catpick');if(c)c.done=true;addMsg('u',q);logSearch(q);
+    placesSearch(cat==='food'&&!/restaurant|food|diner|grill|bar|cafe|bakery|pizza|steak|sushi|bbq|taco|burger/i.test(q)?q+' restaurant':q,false,q,'',cat==='food'&&CATMODE==='best');return}
   const f=e.target.closest('[data-form="signin"],[data-form="chpw"],[data-form="newpw"]');if(!f)return;
   e.preventDefault();e.stopPropagation();
   const fd=Object.fromEntries(new FormData(f).entries()),kind=f.dataset.form;
@@ -1095,4 +1105,36 @@ let aiWarned=false;
 function aiTrouble(why){
   if(aiWarned)return;aiWarned=true;
   toast(why===401?'Roady’s AI needs you signed in again. Using basic mode.':why==='offline'?'No connection to Roady’s AI. Using basic mode.':`Roady’s AI isn’t responding (${why}). Using basic mode.`);
+}
+
+/* ---- Restaurants and Shopping pickers ---- */
+let CATMODE=(()=>{try{return localStorage.getItem('roady.catmode')||'near'}catch(e){return 'near'}})();
+const CATS={
+  food:[['All restaurants','restaurants'],['Italian','Italian restaurant'],['Fast food','fast food'],['Mexican','Mexican restaurant'],['Asian','Asian restaurant'],['American','American restaurant'],['Breakfast','breakfast restaurant'],['Seafood','seafood restaurant'],['Steakhouse','steakhouse'],['BBQ','BBQ restaurant']],
+  shop:[['All shopping','shopping'],['Estate sales','__estate'],['Antiques','antique store'],['Outlets','outlet mall'],['Small-town Main Street','historic downtown shopping district'],['Thrift & resale','thrift store'],['Malls','shopping mall'],['Home & furniture','furniture store']]
+};
+
+/* ---- estate sales: EstateSales.NET has no public feed and doesn't allow collecting its listings,
+   so Roady opens its page for your ZIP (about 30 miles) or for a city you name ---- */
+async function estateWhere(q){
+  let g=null;
+  if(!q){
+    const at=await getPos()||(WX?{lat:WX.lat,lng:WX.lng}:null);if(!at)return null;
+    g=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${at.lat.toFixed(5)}&lon=${at.lng.toFixed(5)}&format=jsonv2&zoom=18&addressdetails=1`).then(r=>r.json());
+  }else{
+    g=(await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&countrycodes=us&format=jsonv2&limit=1&addressdetails=1`).then(r=>r.json()))[0];
+  }
+  const a=(g&&g.address)||{},st=String(a['ISO3166-2-lvl4']||'').replace(/^US-/,''),city=a.city||a.town||a.village||a.hamlet||a.municipality||'';
+  if(!/^[A-Z]{2}$/.test(st)||!city)return null;
+  const zip=/^\d{5}/.test(a.postcode||'')?a.postcode.slice(0,5):'';
+  return{label:`${city}, ${st}${zip?' '+zip:''}`,zip,url:`https://www.estatesales.net/${st}/${encodeURIComponent(city.trim().replace(/\s+/g,'-'))}${zip?'/'+zip:''}`};
+}
+async function estateSales(place){
+  place=String(place||'').trim();
+  if(!ASKOPEN&&cur().s!=='chat')openAsk();
+  const busy=addMsg('a','',[]);busy.busy=true;render();
+  let w=null;try{w=await estateWhere(place)}catch(e){}
+  const i=convo.indexOf(busy);if(i>=0)convo.splice(i,1);
+  if(!w){const m=place?`I couldn’t find “${place}”. Try a city and state, like Novi, MI, or a ZIP.`:'I need your location for nearby estate sales. Type a city or ZIP instead.';addMsg('a',m,[{k:'estate',w:null}]);say(m);render();return}
+  addMsg('a',`Here are estate sales around ${w.label}.`,[{k:'estate',w}]);say(`Here are estate sales around ${w.label.split(',')[0]}.`);render();
 }
