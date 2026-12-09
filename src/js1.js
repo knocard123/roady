@@ -72,7 +72,7 @@ async function cloudLoad(){
   const cloudT=new Date(data.updated_at).getTime();
   if(data.state&&data.state.v===1&&cloudT>(S._cloudT||0)){S=data.state;S._cloudT=cloudT;if(!Array.isArray(S.searches))S.searches=[];
     /* migrate: ensure RV slot exists (replace slot 2 if neither 'rv' nor 'k' found) */
-    if(Array.isArray(S.hot)&&!S.hot.find(h=>h.id==='rv')){const kIdx=S.hot.findIndex(h=>h.id==='k');const tgt=kIdx>=0?kIdx:2;if(tgt<S.hot.length)S.hot[tgt]={id:'rv',name:'RV',emoji:'🚐',addr:'',mins:''}}
+    if(Array.isArray(S.hot)&&!S.hot.find(h=>h.id==='rv')){const kIdx=S.hot.findIndex(h=>h.id==='k');const tgt=kIdx>=0?kIdx:2;if(tgt<S.hot.length){S.hot[tgt]={id:'rv',name:'RV',emoji:'🚐',addr:'',mins:''};cloudSave();}}
     try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
   return data.pin_hash||'';
 }
