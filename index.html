@@ -1051,7 +1051,9 @@ const SUGG=["Take me to work","Costco","I parked here","The pizza place in Birmi
 function cardHtml(c){
   if(c.k==='catpick'){
     if(c.done)return '';
-    return `<div class="catpick">${c.cat==='food'?`<div class="seg catmode">${[['near','Closest'],['best','Top rated']].map(([v,l])=>`<button class="${CATMODE===v?'on':''}" data-act="catmode" data-v="${v}">${l}</button>`).join('')}</div>`:''}
+    const FOOD_RE=/restaurant|pizza|cafe|coffee|food|grill|diner|steak|sushi|bbq|kitchen|bistro|eatery|taco|burger|bakery|breakfast|italian|mexican|asian|american|seafood/i;
+    const savedRests=c.cat==='food'?S.favs.filter(x=>FOOD_RE.test((x.cat||'')+(x.name||''))).sort((a,b)=>(b.visits||[]).length-(a.visits||[]).length).slice(0,5):[];
+    return `<div class="catpick">${savedRests.length?`<div class="shead" style="margin-bottom:8px">My saved restaurants</div><div class="favlist" style="margin-bottom:12px">${savedRests.map(x=>`<div class="lrow" style="padding:8px 0"><button class="row grow" style="text-align:left;min-width:0" data-act="profile" data-id="${x.id}"><span class="circle emoji">${esc(x.emoji)}</span><div class="grow"><div class="t ell">${esc(x.name)}</div><div class="s ell">${esc([x.cat,x.area].filter(Boolean).join(' · '))}</div></div></button>${goLink(destOf(x),'pill go','GO',{id:x.id})}</div>`).join('')}</div>`:''}${c.cat==='food'?`<div class="seg catmode">${[['near','Closest'],['best','Top rated']].map(([v,l])=>`<button class="${CATMODE===v?'on':''}" data-act="catmode" data-v="${v}">${l}</button>`).join('')}</div>`:''}
     <div class="fuelbig catbig">${CATS[c.cat].map(([l],i)=>`<button data-act="catgo" data-cat="${c.cat}" data-i="${i}">${esc(l)}</button>`).join('')}</div>
     <form class="row" data-form="catsearch" data-cat="${c.cat}" style="gap:8px"><input class="input grow" name="q" autocomplete="off" enterkeyhint="search" placeholder="${c.cat==='food'?'Or type a kind of food':c.cat==='dog'?'Or type a park name or city':'Or type what you\'re shopping for'}" aria-label="Search"><button class="btn primary sm">Find</button></form></div>`;
   }
@@ -1103,8 +1105,8 @@ function cardHtml(c){
       const p=placeData(raw,c.from),pj=esc(JSON.stringify(p));
       const meta=[p.mi!=null?`${p.mi} mi away`:'',p.rating?`★ ${p.rating.toFixed(1)}${p.count?` (${p.count.toLocaleString()})`:''}`:''].filter(Boolean).join(' · ');
       const st=p.open===true?'<span class="pst ok">Open now</span>':p.open===false?'<span class="pst no">Closed now</span>':'';
-      return `<div class="pcard"><button class="pmain" data-act="showplace" data-place='${pj}'>${p.thumb?`<img class="pimg" src="${esc(p.thumb)}" alt="" loading="lazy">`:`<span class="pimg none emoji">📍</span>`}<span class="pinfo">${c.best?(i===0?'<span class="pbadge">Top rated</span>':''):i===0&&p.mi!=null?'<span class="pbadge">Closest</span>':''}<span class="pname">${esc(p.name)}</span>${meta?`<span class="pmeta">${esc(meta)}</span>`:''}<span class="paddr">${esc(p.area)}</span>${st}</span></button>
-      <div class="pacts">${p.phone?`<a class="btn secondary sm grow" href="tel:${esc(p.phone.replace(/[^0-9+]/g,''))}">📞 Call</a>`:''}<button class="btn secondary sm grow" data-act="savefound" data-place='${pj}'>⭐ Save</button>${trafficBtn(destOf(p),'btn secondary sm grow','🚦 Traffic')}</div>
+      return `<div class="pcard"><button class="pmain" data-act="showplace" data-place='${pj}'>${p.thumb?`<img class="pimg" src="${esc(p.thumb)}" alt="" loading="lazy">`:`<span class="pimg none emoji">${catEmoji(p.cat)}</span>`}<span class="pinfo">${c.best?(i===0?'<span class="pbadge">Top rated</span>':''):i===0&&p.mi!=null?'<span class="pbadge">Closest</span>':''}<span class="pname">${esc(p.name)}</span>${meta?`<span class="pmeta">${esc(meta)}</span>`:''}<span class="paddr">${esc(p.area)}</span>${st}</span></button>
+      <div class="pacts">${p.phone?`<a class="btn secondary sm grow" href="tel:${esc(p.phone.replace(/[^0-9+]/g,''))}">📞 Call</a>`:''}${S.favs.some(f=>f.name===p.name&&f.addr&&f.addr===p.addr)?'<span class="btn secondary sm grow" style="pointer-events:none;opacity:.6">Saved ✓</span>':`<button class="btn secondary sm grow" data-act="savefound" data-place='${pj}'>⭐ Save</button>`}${trafficBtn(destOf(p),'btn secondary sm grow','🚦 Traffic')}</div>
       <div class="pacts" style="padding-top:0">${goLink(destOf(p),'btn primary sm grow',`${glyphInline(app)} Directions`,{app})}</div></div>`;
     }).join('')+`</div>`;
   }
@@ -1764,7 +1766,7 @@ async function runAI(o,text){
     if(o.navigate){const a2=app||sessionNav||S.nav;confirmNav(destOf(p),a2,{note:o.app?'Just for this trip':''});return}
     addMsg('a',reply||`Here’s ${p.name}.`);resultSheet(p);return}
   case'set_address':if(o.slot&&o.address)return runIntent({type:'setaddr',slot:o.slot,addr:o.address},text);break;
-  case'save_place':{const p=o.result_index?LAST_PLACES[o.result_index-1]:ctx.place;if(p){savePlaceSheet({name:p.name,cat:p.cat||'',area:p.area||'',addr:p.addr||'',emoji:p.emoji||'📍'});return}break}
+  case'save_place':{const p=o.result_index?LAST_PLACES[o.result_index-1]:ctx.place;if(p){if(S.favs.some(f=>f.name===p.name&&f.addr&&f.addr===p.addr)){addMsg('a',`${p.name} is already in your favorites.`);say(`${p.name} is already saved.`);render();return}const x={id:uid(),name:p.name,cat:p.cat||'',emoji:catEmoji(p.cat||''),area:p.area||'',addr:p.addr||'',lat:p.lat,lng:p.lng,note:'',aliases:[],saved:today(),visited:null,visits:[],usual:''};S.favs.push(x);moveTo(x.id,guessFolder(x.cat,x.name));save();render();addMsg('a',`⭐ Done — ${p.name} is saved to your favorites.`);say(`${p.name} saved to favorites.`);return}break}
   case'setting':{const k=o.setting_key,v=String(o.setting_value||'').toLowerCase();
     if(k==='nav'&&NAVS[v])return runIntent({type:'setting',k:'nav',v},text);
     if(k==='theme')return runIntent({type:'setting',k:'theme',v:v==='dark'?'dark':'light'},text);
@@ -2099,7 +2101,7 @@ const ACT={
   custform:el=>{const f=$('#custform');if(f){f.innerHTML=custFormHtml();el.remove();const n=f.querySelector('input');if(n)n.focus()}},
   pasteclip:async()=>{let t='';try{t=await navigator.clipboard.readText()}catch(e){}pasteSheet((t||'').trim());if(!t)setTimeout(()=>{const b=$('#pastebox');if(b)b.focus()},50)},
   saveaddr:()=>{const a=($('#paddr')||{}).value||PASTE.addrs[PASTE.sel]||'';savePlaceSheet({addr:a,emoji:'📍',name:'',cat:'',area:''})},
-  savefound:el=>{let p=null;try{p=JSON.parse(el.dataset.place)}catch(e){}if(p)savePlaceSheet({name:p.name,cat:p.cat,area:p.area,addr:p.addr,emoji:catEmoji(p.cat),lat:p.lat,lng:p.lng})},
+  savefound:el=>{let p=null;try{p=JSON.parse(el.dataset.place)}catch(e){}if(!p)return;if(S.favs.some(f=>f.name===p.name&&f.addr&&f.addr===p.addr)){toast(`${p.name} is already in your favorites.`);return}const x={id:uid(),name:p.name,cat:p.cat||'',emoji:catEmoji(p.cat),area:p.area||'',addr:p.addr||'',lat:p.lat,lng:p.lng,note:'',aliases:[],saved:today(),visited:null,visits:[],usual:''};S.favs.push(x);moveTo(x.id,guessFolder(x.cat,x.name));save();render();toast(`⭐ ${p.name} saved to favorites.`);},
   typeask:()=>{openAsk();paintLayer();const i=$('.askfoot input');if(i)i.focus()},
   savepl:()=>{const p=ctx.place;if(p)savePlaceSheet({name:p.name,cat:p.cat,area:p.area,addr:p.addr,emoji:p.emoji||'📍'})},
   resultid:el=>{const x=fav(el.dataset.id);if(x)resultSheet(x)},
