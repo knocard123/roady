@@ -2385,14 +2385,15 @@ function lockScreen(){gate('pin');if(lsGet(FID_LS))faceUnlock(true)}
 async function authStart(){
   gate('loading');
   if(!sbClient){gate('signin','Can’t reach Roady’s server. Check your connection and reload.');return}
-  sbClient.auth.onAuthStateChange((ev,session)=>{if(session){AUTH.token=session.access_token;AUTH.user=session.user}if(ev==='PASSWORD_RECOVERY'&&!AUTH.recovering){AUTH.recovering=true;gate('newpw')}});
+  sbClient.auth.onAuthStateChange((ev,session)=>{if(session){AUTH.token=session.access_token;AUTH.user=session.user}if(ev==='PASSWORD_RECOVERY'&&!AUTH.recovering){AUTH.recovering=true;history.replaceState(null,'',location.pathname);gate('newpw')}});
   let session=null;try{session=(await sbClient.auth.getSession()).data.session}catch(e){}
   if(!session){gate('signin');return}
   await afterSignIn(session,false);
 }
 async function afterSignIn(session,fresh){
   AUTH.user=session.user;AUTH.token=session.access_token;AUTH.email=session.user.email||'';
-  if(AUTH.recovering){gate('newpw');return}
+  if(AUTH.recovering&&!fresh){gate('newpw');return}
+  AUTH.recovering=false;
   let ph=lsGet(PIN_LS);
   try{ph=await cloudLoad();lsSet(PIN_LS,ph)}catch(e){}
   AUTH.pinHash=ph;render();setTimeout(locateFavs,4000);
@@ -2469,7 +2470,7 @@ function paintGate(){
     <input type="hidden" name="email" autocomplete="username" value="${esc(AUTH.email)}">
     <input class="input" name="pw" type="password" autocomplete="new-password" minlength="8" placeholder="New password (8+ characters)" aria-label="New password" required>
     <input class="input" name="pw2" type="password" autocomplete="new-password" minlength="8" placeholder="Type it again" aria-label="Confirm new password" required>
-    <button class="btn primary block">Save password</button></form>`;return}
+    <button class="btn primary block">Save password</button><button type="button" class="gatelink" data-ga="cancelnewpw">Sign in instead</button></form>`;return}
   const fid=v==='pin'&&lsGet(FID_LS)&&window.PublicKeyCredential;
   const keys=['1','2','3','4','5','6','7','8','9'].map(n=>`<button data-gk="${n}">${n}</button>`).join('')
     +(fid?`<button class="ghost" data-ga="face" aria-label="Unlock with Face ID">${FACE_SVG}</button>`:'<span></span>')
@@ -2504,6 +2505,7 @@ document.addEventListener('click',e=>{
       .then(({error})=>{AUTH.msg=error?'Couldn’t send the email: '+error.message:'Check your email for a reset link. It opens Roady.';paintGate()})
       .catch(e=>{AUTH.msg='Couldn’t send the email: '+errText(e);paintGate()});
     break}
+  case'cancelnewpw':AUTH.recovering=false;gate('signin');break;
   case'usepw':signOut('');break;
   case'cancelpin':unlock();break;
   case'fid':if(lsGet(FID_LS)){lsSet(FID_LS,'');toast('Face ID is off.');render()}else faceEnroll();break;
