@@ -1123,6 +1123,11 @@ async function estateWhere(q){
     g=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${at.lat.toFixed(5)}&lon=${at.lng.toFixed(5)}&format=jsonv2&zoom=18&addressdetails=1`).then(r=>r.json());
   }else{
     g=(await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&countrycodes=us&format=jsonv2&limit=1&addressdetails=1`).then(r=>r.json()))[0];
+    /* a town search usually has no ZIP; look one up at the town's center so EstateSales.NET shows ~30 miles around it, not the whole metro */
+    if(g&&g.address&&!/^\d{5}/.test(g.address.postcode||'')){
+      const r=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${(+g.lat).toFixed(5)}&lon=${(+g.lon).toFixed(5)}&format=jsonv2&zoom=18&addressdetails=1`).then(x=>x.json()).catch(()=>null);
+      if(r&&r.address&&/^\d{5}/.test(r.address.postcode||''))g.address.postcode=r.address.postcode;
+    }
   }
   const a=(g&&g.address)||{},st=String(a['ISO3166-2-lvl4']||'').replace(/^US-/,''),city=a.city||a.town||a.village||a.hamlet||a.municipality||'';
   if(!/^[A-Z]{2}$/.test(st)||!city)return null;
