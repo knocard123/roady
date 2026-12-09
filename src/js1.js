@@ -179,15 +179,15 @@ function navUrl(app,dest,o={}){
 }
 const searchUrl=(app,text)=>{const q=encodeURIComponent(text);return app==='waze'?`https://waze.com/ul?q=${q}`:app==='apple'?`https://maps.apple.com/?q=${q}`:`https://www.google.com/maps/search/?api=1&query=${q}`};
 const hoursUrl=p=>`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name+(p.area?' '+p.area:'')+' hours')}`;
-const destOf=x=>({name:x.name,addr:x.addr||'',area:x.area||'',lat:x.lat,lng:x.lng});
+const destOf=x=>({name:x.name,addr:x.addr||'',area:x.area||'',lat:x.lat,lng:x.lng,cat:x.cat||''});
 /* A tappable "Go" anchor. data-trip records the trip when tapped (we never claim the app opened). */
 function goLink(dest,cls,label,o={}){
   const app=o.app||sessionNav||S.nav;
-  return `<a class="${cls}" href="${esc(navUrl(app,dest,o))}" target="_blank" rel="noopener" data-trip="${esc(JSON.stringify({name:dest.name,addr:dest.addr||'',area:dest.area||'',app,id:o.id||''}))}">${label}</a>`;
+  return `<a class="${cls}" href="${esc(navUrl(app,dest,o))}" target="_blank" rel="noopener" data-trip="${esc(JSON.stringify({name:dest.name,addr:dest.addr||'',area:dest.area||'',app,id:o.id||'',cat:dest.cat||''}))}">${label}</a>`;
 }
 function recordTrip(t){
   S.recents=S.recents.filter(r=>r.name!==t.name);
-  S.recents.unshift({name:t.name,addr:t.addr,area:t.area,app:t.app,t:today(),id:t.id,emoji:(t.id&&fav(t.id)?.emoji)||''});
+  S.recents.unshift({name:t.name,addr:t.addr,area:t.area,app:t.app,t:today(),id:t.id,emoji:(t.id&&fav(t.id)?.emoji)||'',cat:(t.id&&fav(t.id)?.cat)||t.cat||''});
   S.recents=S.recents.slice(0,12);
   if(t.id){const f=fav(t.id);if(f){f.lastGo=today()}}
   save();
