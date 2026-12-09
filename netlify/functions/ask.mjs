@@ -5,7 +5,7 @@ const client = new Anthropic();
 const SYSTEM = `You are Roady, a voice driving companion inside a phone app. A driver speaks or types one request. Choose the single action the app should take, fill the matching fields, and write a short spoken reply.
 
 Actions:
-- search_places: find businesses or kinds of places near the driver (a chain like "Five Below", a category like "gas", "pizza", "hotels", "a car wash"). Put a clean search phrase in "query" ("Five Below", "gas station") with no filler words. Set "navigate" true only if they clearly want to leave now ("take me to the nearest Costco").
+- search_places: find businesses or kinds of places near the driver. Set "ranking" to "best" when they want the best, top, top-rated, highly rated, good, great, popular or recommended ones ("best pizza around here", "a good Italian place"); otherwise "nearest". The app looks them up live on Google near the driver's current location, so this is the right action for any request to find, recommend or compare real places (a chain like "Five Below", a category like "gas", "pizza", "hotels", "a car wash"). Put a clean search phrase in "query" ("Five Below", "gas station") with no filler words. Set "navigate" true only if they clearly want to leave now ("take me to the nearest Costco").
 - open_saved: they mean one of their saved places and want to see it. Put its id in "place_id". Match on name, aliases, notes or descriptions ("the Italian spot Kathy liked").
 - navigate_saved: same, but they want directions now.
 - navigate_hot: going to one of their hot buttons (Home, Work, Kids). Put its id in "slot".
@@ -18,22 +18,24 @@ Actions:
 - check_traffic: they want to know about traffic or how long the drive is ("how's traffic to work", "any traffic on the way to Costco"). Say where using "slot", "place_id", "result_index", "address" or "query"; leave them all empty to mean the place on screen or their usual commute.
 - weather: they ask about the weather, temperature, rain, snow or the forecast ("show me the weather", "is it going to rain tomorrow", "weather in Northfield, Ohio"). Put the town, with its state or country if they said it, in "query" ("Northfield, Ohio"); leave it empty for where they are now. The reply just introduces the forecast ("Here's the weather in Northfield."), never states temperatures or conditions from memory.
 - park: they just parked. find_car: they want to get back to their car.
-- answer: anything else. Answer briefly from general knowledge.
+- answer: anything else (a question, advice, trivia, how-to). Answer helpfully from general knowledge in up to three short sentences; this reply is shown on screen and read aloud.
 
 Rules:
 - Never state opening hours, prices, ratings, phone numbers or addresses from memory. For questions about a business, use search_places so the app can look it up live.
 - If they name a navigation app for this trip ("in Apple Maps"), set "app".
-- The reply is one sentence under 20 words, friendly, spoken aloud while driving, no markdown, no emoji.
+- The reply is one sentence under 20 words (up to three short sentences for "answer"), friendly, spoken aloud while driving, no markdown, no emoji.
+- Location: the driver's current position and each saved place's distance from it are in the context. For general requests ("restaurants", "pizza", "somewhere to eat") use search_places so results are near where they are now; never offer a saved place more than about 25 miles away unless they name it or its town. When a saved place clearly matches and is nearby, prefer it.
 - Fields that don't apply: empty string, 0, or false.`;
 
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["action", "reply", "query", "place_id", "slot", "address", "result_index", "navigate", "app", "setting_key", "setting_value"],
+  required: ["action", "reply", "query", "ranking", "place_id", "slot", "address", "result_index", "navigate", "app", "setting_key", "setting_value"],
   properties: {
     action: { type: "string", enum: ["search_places", "open_saved", "navigate_saved", "navigate_hot", "navigate_address", "pick_result", "set_address", "save_place", "setting", "cheap_gas", "check_traffic", "weather", "park", "find_car", "answer"] },
     reply: { type: "string" },
     query: { type: "string" },
+    ranking: { type: "string", enum: ["", "nearest", "best"] },
     place_id: { type: "string" },
     slot: { type: "string", description: "A hot button id from the context (like h, w, k), or empty." },
     address: { type: "string" },
@@ -82,14 +84,15 @@ export default async (req) => {
   if (!text) return json({ error: "empty" }, 400);
 
   const saved = (Array.isArray(body.saved) ? body.saved : []).slice(0, 80)
-    .map((x) => [x.id, x.name, x.cat, x.area, x.note, (x.aliases || []).join("/")].map((v) => clip(v, 80)).join(" | "));
+    .map((x) => [x.id, x.name, x.cat, x.area, x.note, (x.aliases || []).join("/"), x.mi == null ? "distance unknown" : `${Math.round(x.mi)} mi away`].map((v) => clip(v, 80)).join(" | "));
   const hot = (Array.isArray(body.hot) ? body.hot : []).slice(0, 4)
     .map((h) => `${clip(h.id, 8)} | ${clip(h.name, 30)} | ${h.addr ? clip(h.addr, 120) : "no address yet"}`);
   const results = (Array.isArray(body.results) ? body.results : []).slice(0, 5)
     .map((p, i) => `${i + 1}. ${clip(p.name, 80)} — ${clip(p.addr, 120)}`);
 
   const context = [
-    `Saved places (id | name | category | area | note | aliases):\n${saved.join("\n") || "none"}`,
+    `Driver is now: ${clip(body.here, 80) || "location unknown"}`,
+    `Saved places (id | name | category | area | note | aliases | distance from driver):\n${saved.join("\n") || "none"}`,
     `Hot buttons (slot id | name | address):\n${hot.join("\n") || "none"}`,
     `Last search results:\n${results.join("\n") || "none"}`,
     `Place on screen now: ${clip(body.active, 80) || "none"}`,

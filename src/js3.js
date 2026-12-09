@@ -137,12 +137,15 @@ function searchHandoff(query,reply){
   const app=sessionNav||S.nav;
   addMsg('a',reply||`I’ll pull up ${query} near you in ${NAVS[app].name}.`,[{k:'link',href:searchUrl(app,query+' near me'),label:`Show ${query} near me in ${NAVS[app].name}`}]);
 }
-async function placesSearch(query,navVerb,raw,reply){
+const BEST_RE=/\b(best|top|top[- ]rated|highest[- ]rated|highly[- ]rated|good|great|popular|recommended|favorite|famous)\b/i;
+async function placesSearch(query,navVerb,raw,reply,best){
   if(!GAPI_KEY){searchHandoff(query,reply);return}
+  if(best===undefined)best=BEST_RE.test(raw||query);
+  if(best)query=query.replace(BEST_RE,'').replace(/\s{2,}/g,' ').trim()||query;
   const busy=addMsg('a','',[]);busy.busy=true;render();
-  const pos=await getPos();
-  const body={textQuery:query,maxResultCount:pos?5:3};
-  if(pos){body.locationBias={circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:40000}};body.rankPreference='DISTANCE'}
+  const pos=await getPos()||(WX?{lat:WX.lat,lng:WX.lng}:null);
+  const body={textQuery:query,maxResultCount:best?20:(pos?5:3)};
+  if(pos){body.locationBias={circle:{center:{latitude:pos.lat,longitude:pos.lng},radius:best?16000:40000}};if(!best)body.rankPreference='DISTANCE'}
   try{
     const r=await fetch('https://places.googleapis.com/v1/places:searchText',{
       method:'POST',
@@ -154,12 +157,19 @@ async function placesSearch(query,navVerb,raw,reply){
     convo.splice(convo.indexOf(busy),1);
     if(d.error)throw new Error(d.error.message||'API error');
     let places=(d.places||[]).filter(p=>p.businessStatus!=='CLOSED_PERMANENTLY');
-    if(pos)places.sort((a,b)=>miles(pos,{lat:a.location.latitude,lng:a.location.longitude})-miles(pos,{lat:b.location.latitude,lng:b.location.longitude}));
-    places=places.slice(0,3);
+    const far=p=>pos&&p.location?miles(pos,{lat:p.location.latitude,lng:p.location.longitude}):0;
+    if(best){
+      /* a 4.7 with 1,200 reviews beats a 5.0 with 6: blend each rating toward 4.0 by how few reviews it has */
+      const score=p=>((p.rating||0)*(p.userRatingCount||0)+4.0*150)/((p.userRatingCount||0)+150);
+      places=places.filter(p=>(p.userRatingCount||0)>=20&&(p.rating||0)>=4.0&&far(p)<=25).sort((a,b)=>score(b)-score(a)).slice(0,5);
+    }else{
+      if(pos)places.sort((a,b)=>far(a)-far(b));
+      places=places.slice(0,3);
+    }
     if(!places.length){searchHandoff(query,`I couldn’t find ${query} close by. Want to try it in ${NAVS[sessionNav||S.nav].name}?`);render();return}
     LAST_PLACES=places.map(p=>placeData(p,pos));
-    const say1=reply||`Here ${places.length===1?'is the closest':'are the '+places.length+' closest'} ${query}.`;
-    addMsg('a',say1,[{k:'placelist',places,navVerb,query,from:pos}]);say(say1);
+    const say1=reply||(best?`Here are the top-rated ${query} near you.`:`Here ${places.length===1?'is the closest':'are the '+places.length+' closest'} ${query}.`);
+    addMsg('a',say1,[{k:'placelist',places,navVerb,query,from:pos,best}]);say(say1);
     render();
   }catch(e){
     convo.splice(convo.indexOf(busy),1);
@@ -271,19 +281,20 @@ async function aiRoute(text){
   try{
     const r=await fetch('/.netlify/functions/ask',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+AUTH.token},body:JSON.stringify({
       text,history:hist,nav:sessionNav||S.nav,active:ctx.place?ctx.place.name:'',
-      saved:S.favs.map(x=>({id:x.id,name:x.name,cat:x.cat,area:x.area,note:x.note,aliases:x.aliases})),
+      here:LASTPOS||WX?`${WX&&WX.city?WX.city+' ':''}(${(LASTPOS||WX).lat.toFixed(3)}, ${(LASTPOS||WX).lng.toFixed(3)})`:'',
+      saved:S.favs.map(x=>({id:x.id,name:x.name,cat:x.cat,area:x.area,note:x.note,aliases:x.aliases,mi:favMiles(x)})),
       hot:S.hot.map(h=>({id:h.id,name:h.name,addr:h.addr})),
       results:LAST_PLACES.map(p=>({name:p.name,addr:p.addr}))})});
-    if([404,405,501,503].includes(r.status)){AI_OK=false;return null}
-    if(!r.ok)return null;
+    if([404,405,501,503].includes(r.status)){AI_OK=false;aiTrouble(r.status);return null}
+    if(!r.ok){aiTrouble(r.status);return null}
     const o=await r.json();
     return o&&o.action?o:null;
-  }catch(e){return null}
+  }catch(e){aiTrouble('offline');return null}
 }
 async function runAI(o,text){
   const app=o.app||null,reply=o.reply||'';
   switch(o.action){
-  case'search_places':return placesSearch(o.query||cleanQuery(text)||text,o.navigate,text,reply);
+  case'search_places':return placesSearch(o.query||cleanQuery(text)||text,o.navigate,text,reply,o.ranking==='best'||undefined);
   case'open_saved':case'navigate_saved':{const p=fav(o.place_id);if(p)return runIntent({type:o.action==='navigate_saved'?'nav':'open',place:p,app,navVerb:o.action==='navigate_saved'},text);return placesSearch(cleanQuery(text)||text,false,text)}
   case'navigate_hot':{const h=S.hot.find(x=>x.id===o.slot);if(!h)break;
     if(!h.addr){addMsg('a',`I don’t have an address for ${h.name} yet. Say “set my ${h.name.toLowerCase()} to” and the address.`);return}
@@ -512,7 +523,9 @@ function startCallSim(){
 
 /* ---- sheets built from forms ---- */
 function savePlaceSheet(pre){
-  sheet(`<h2 class="h2">Save to favorites</h2><form class="stack" data-form="savenew" style="margin-top:12px">${placeFields(pre||{})}<div class="field"><label class="lbl" for="sv-f">Put it in</label><select class="input" id="sv-f" name="folder">${folderOpts('')}</select></div><button class="btn primary block">Save</button></form>`);
+  pre=pre||{};
+  const ll=pre.lat!=null?`<input type="hidden" name="lat" value="${esc(pre.lat)}"><input type="hidden" name="lng" value="${esc(pre.lng)}">`:'';
+  sheet(`<h2 class="h2">Save to favorites</h2><form class="stack" data-form="savenew" style="margin-top:12px">${placeFields(pre)}${ll}<div class="field"><label class="lbl" for="sv-f">Put it in</label><select class="input" id="sv-f" name="folder">${folderOpts(guessFolder(pre.cat,pre.name))}</select></div><button class="btn primary block">Save</button></form>`);
 }
 function hotSheet(id){
   const h=S.hot.find(x=>x.id===id);if(!h)return;
@@ -592,6 +605,8 @@ const ACT={
   custform:el=>{const f=$('#custform');if(f){f.innerHTML=custFormHtml();el.remove();const n=f.querySelector('input');if(n)n.focus()}},
   pasteclip:async()=>{let t='';try{t=await navigator.clipboard.readText()}catch(e){}pasteSheet((t||'').trim());if(!t)setTimeout(()=>{const b=$('#pastebox');if(b)b.focus()},50)},
   saveaddr:()=>{const a=($('#paddr')||{}).value||PASTE.addrs[PASTE.sel]||'';savePlaceSheet({addr:a,emoji:'📍',name:'',cat:'',area:''})},
+  savefound:el=>{let p=null;try{p=JSON.parse(el.dataset.place)}catch(e){}if(p)savePlaceSheet({name:p.name,cat:p.cat,area:p.area,addr:p.addr,emoji:catEmoji(p.cat),lat:p.lat,lng:p.lng})},
+  typeask:()=>{openAsk();paintLayer();const i=$('.askfoot input');if(i)i.focus()},
   savepl:()=>{const p=ctx.place;if(p)savePlaceSheet({name:p.name,cat:p.cat,area:p.area,addr:p.addr,emoji:p.emoji||'📍'})},
   resultid:el=>{const x=fav(el.dataset.id);if(x)resultSheet(x)},
   chooser:el=>{let d=null;try{d=JSON.parse(el.dataset.dest)}catch(e){}chooserSheet(d,el.dataset.id)},
@@ -693,6 +708,7 @@ document.addEventListener('submit',e=>{
   case'addfolder':S.folders.push({id:uid(),name:fd.name.trim(),emoji:fd.emoji||'📁',items:[]});save();render();toast('Folder added.');break;
   case'addplace':case'savenew':{
     const x={id:uid(),name:fd.name.trim(),cat:fd.cat||'',emoji:fd.emoji||'📍',area:fd.area||'',addr:fd.addr||'',note:fd.note||'',aliases:[],saved:today(),visited:null,visits:[],usual:''};
+    if(fd.lat&&fd.lng){x.lat=+fd.lat;x.lng=+fd.lng}
     if(!x.name&&x.addr)x.name=x.addr.split(',')[0];if(!x.name)break;
     S.favs.push(x);moveTo(x.id,fd.folder||'');save();LAYER='';render();toast(`${x.name} saved.`);break}
   case'saveprofile':{const x=fav(f.dataset.id);if(x){Object.assign(x,{name:fd.name,cat:fd.cat,emoji:fd.emoji||'📍',area:fd.area,addr:fd.addr,note:fd.note,usual:fd.usual,aliases:(fd.aliases||'').split(',').map(s=>s.trim()).filter(Boolean),sample:false});save();render();toast('Saved.')}break}
@@ -856,7 +872,7 @@ async function afterSignIn(session,fresh){
   if(AUTH.recovering){gate('newpw');return}
   let ph=lsGet(PIN_LS);
   try{ph=await cloudLoad();lsSet(PIN_LS,ph)}catch(e){}
-  AUTH.pinHash=ph;render();
+  AUTH.pinHash=ph;render();setTimeout(locateFavs,4000);
   if(!ph){gate('setpin');return}
   if(fresh||!needsLock(null)){unlock();return}
   lockScreen();
@@ -1048,4 +1064,35 @@ async function showWeather(place,reply){
     addMsg('a',reply||`Here’s the weather in ${pack.city}.`);
     say(wxSay(pack,'in '+town));weatherSheet(pack);
   }catch(e){done();addMsg('a','I couldn’t get that forecast right now. Try again in a minute.');say('I couldn’t get that forecast.');render()}
+}
+
+/* ---- where saved places are, so Roady doesn't offer Cleveland favorites while you're in Livonia ---- */
+function favMiles(x){const at=LASTPOS||(WX?{lat:WX.lat,lng:WX.lng}:null);return at&&x.lat!=null?Math.round(miles(at,{lat:x.lat,lng:x.lng})):null}
+let favGeoBusy=false;
+async function locateFavs(){
+  if(favGeoBusy)return;favGeoBusy=true;let changed=false;
+  for(const x of S.favs){
+    if(x.lat!=null||x.geoTried)continue;
+    const q=x.addr||(/,/.test(x.area||'')?`${x.name}, ${x.area}`:'');
+    x.geoTried=true;if(!q)continue;
+    try{const g=(await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=1`).then(r=>r.json()))[0];
+      if(!g&&!x.addr&&x.area){const g2=(await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(x.area)}&format=jsonv2&limit=1`).then(r=>r.json()))[0];if(g2){x.lat=+g2.lat;x.lng=+g2.lon;changed=true}}
+      else if(g){x.lat=+g.lat;x.lng=+g.lon;changed=true}}catch(e){}
+    await new Promise(r=>setTimeout(r,1100));
+  }
+  favGeoBusy=false;if(changed)save();
+}
+const catEmoji=c=>{c=String(c||'').toLowerCase();return /pizza/.test(c)?'🍕':/coffee|cafe|café/.test(c)?'☕':/ice cream|dessert/.test(c)?'🍦':/bar|pub/.test(c)?'🍺':/restaurant|grill|diner|food|steak|sushi|bbq|kitchen|bistro|eatery|taco|burger|bakery|breakfast/.test(c)?'🍽️':/gas/.test(c)?'⛽':/store|shop|market|grocery|mall/.test(c)?'🛒':/hotel|inn|motel/.test(c)?'🏨':'📍'};
+function guessFolder(cat,name){
+  const s=(String(cat||'')+' '+String(name||'')).toLowerCase(),f=n=>(S.folders.find(x=>new RegExp(n,'i').test(x.name))||{}).id||'';
+  if(/coffee|cafe|café/.test(s))return f('coffee');
+  if(/restaurant|pizza|grill|diner|food|steak|sushi|bbq|kitchen|bistro|eatery|taco|burger|bakery|breakfast|bar\b|pub/.test(s))return f('restaurant|food|eat');
+  if(/store|shop|market|grocery|mall|costco|target|walmart/.test(s))return f('errand|shop');
+  return '';
+}
+/* if Claude can't be reached, say so once instead of quietly getting dumber */
+let aiWarned=false;
+function aiTrouble(why){
+  if(aiWarned)return;aiWarned=true;
+  toast(why===401?'Roady’s AI needs you signed in again. Using basic mode.':why==='offline'?'No connection to Roady’s AI. Using basic mode.':`Roady’s AI isn’t responding (${why}). Using basic mode.`);
 }

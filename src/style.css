@@ -531,3 +531,8 @@ body.gated #scroll,body.gated #tabs,body.gated #layer{visibility:hidden}
 .wxdh{font-weight:900;color:var(--head)}
 .wxbarr{position:relative;height:6px;border-radius:3px;background:var(--div)}
 .wxbarr i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#38BDF8,#F59E0B)}
+
+/* small keyboard button next to the big mic: type when you can't talk */
+.kbbtn{position:absolute;left:calc(50% + 30px);top:-52px;width:44px;height:44px;border-radius:50%;background:var(--surface);box-shadow:0 4px 14px rgba(15,27,61,.22);display:grid;place-items:center;color:var(--b600);z-index:3}
+.kbbtn .ic{width:24px;height:24px;stroke-width:2}
+.drive .kbbtn{left:calc(50% + 36px);top:-58px}

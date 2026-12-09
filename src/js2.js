@@ -27,7 +27,7 @@ function subHdr(title,right=''){
 }
 function tabbar(){
   return `<button class="bbtn" data-act="markplace"><img src="${UI.mark}" alt="">Mark This Place</button>
-  <button class="bigmic xl" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button>
+  <button class="bigmic xl" data-act="listen" aria-label="Talk to Roady">${ic('mic')}</button><button class="kbbtn" data-act="typeask" aria-label="Type to Roady instead"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M8 14h8"/></svg></button>
   <button class="bbtn" data-act="tab" data-t="trips"><img src="${UI.hist}" alt="">History</button>`;
 }
 /* the little sound-wave under "Ask Roady anything": blue at rest, yellow and moving while you talk */
@@ -300,8 +300,9 @@ function cardHtml(c){
       const p=placeData(raw,c.from),pj=esc(JSON.stringify(p));
       const meta=[p.mi!=null?`${p.mi} mi away`:'',p.rating?`★ ${p.rating.toFixed(1)}${p.count?` (${p.count.toLocaleString()})`:''}`:''].filter(Boolean).join(' · ');
       const st=p.open===true?'<span class="pst ok">Open now</span>':p.open===false?'<span class="pst no">Closed now</span>':'';
-      return `<div class="pcard"><button class="pmain" data-act="showplace" data-place='${pj}'>${p.thumb?`<img class="pimg" src="${esc(p.thumb)}" alt="" loading="lazy">`:`<span class="pimg none emoji">📍</span>`}<span class="pinfo">${i===0&&p.mi!=null?'<span class="pbadge">Closest</span>':''}<span class="pname">${esc(p.name)}</span>${meta?`<span class="pmeta">${esc(meta)}</span>`:''}<span class="paddr">${esc(p.area)}</span>${st}</span></button>
-      <div class="pacts"><button class="btn secondary sm grow" data-act="showplace" data-place='${pj}'>Details</button>${trafficBtn(destOf(p),'btn secondary sm grow','🚦 Traffic')}${goLink(destOf(p),'btn primary sm grow',`${glyphInline(app)} Go`,{app})}</div></div>`;
+      return `<div class="pcard"><button class="pmain" data-act="showplace" data-place='${pj}'>${p.thumb?`<img class="pimg" src="${esc(p.thumb)}" alt="" loading="lazy">`:`<span class="pimg none emoji">📍</span>`}<span class="pinfo">${c.best?(i===0?'<span class="pbadge">Top rated</span>':''):i===0&&p.mi!=null?'<span class="pbadge">Closest</span>':''}<span class="pname">${esc(p.name)}</span>${meta?`<span class="pmeta">${esc(meta)}</span>`:''}<span class="paddr">${esc(p.area)}</span>${st}</span></button>
+      <div class="pacts">${p.phone?`<a class="btn secondary sm grow" href="tel:${esc(p.phone.replace(/[^0-9+]/g,''))}">📞 Call</a>`:''}<button class="btn secondary sm grow" data-act="savefound" data-place='${pj}'>⭐ Save</button>${trafficBtn(destOf(p),'btn secondary sm grow','🚦 Traffic')}</div>
+      <div class="pacts" style="padding-top:0">${goLink(destOf(p),'btn primary sm grow',`${glyphInline(app)} Directions`,{app})}</div></div>`;
     }).join('')+`</div>`;
   }
   return'';
