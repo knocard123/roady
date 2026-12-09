@@ -107,11 +107,10 @@ export default async (req) => {
   const messages = [...history, { role: "user", content: `<app_context>\n${context}\n</app_context>\n\nThe driver said: "${text}"` }];
 
   try {
-    const response = await client.beta.messages.create({
-      model: "claude-opus-5-5",
+    // Haiku 5.5: ~40x cheaper than Opus and plenty for picking one action. It has no server-side refusal fallback.
+    const response = await client.messages.create({
+      model: "claude-haiku-5-5",
       max_tokens: 4000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
       system: SYSTEM,
       messages,
