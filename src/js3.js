@@ -1003,7 +1003,7 @@ function weatherSheet(){
   const w=WX,h=w.hourly,d=w.daily;
   const hi=d?Math.round(d.temperature_2m_max[0]):null,lo=d?Math.round(d.temperature_2m_min[0]):null;
   const hours=h?h.time.map((s,i)=>{const p=h.precipitation_probability?h.precipitation_probability[i]:0;
-    return `<div class="wxh"><span class="wxht">${hrLabel(s,i)}</span><span class="wxhe">${wxEmoji(h.weather_code[i],h.is_day[i])}</span>${p>=20?`<span class="wxhp">${p}%</span>`:'<span class="wxhp"></span>'}<b>${Math.round(h.temperature_2m[i])}°</b></div>`}).join(''):'';
+    const now=i===0;return `<div class="wxh"><span class="wxht">${hrLabel(s,i)}</span><span class="wxhe">${now?wxEmoji(w.code??0,w.day??1):wxEmoji(h.weather_code[i],h.is_day[i])}</span>${p>=20?`<span class="wxhp">${p}%</span>`:'<span class="wxhp"></span>'}<b>${now?w.t:Math.round(h.temperature_2m[i])}°</b></div>`}).join(''):'';
   let days='';
   if(d){
     const mn=Math.min(...d.temperature_2m_min),mx=Math.max(...d.temperature_2m_max),span=Math.max(1,mx-mn);
