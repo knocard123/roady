@@ -107,7 +107,7 @@ function trioRow(){
   }).join('');
   const rv=S.hot.find(h=>h.id==='rv');
   const third=rv
-    ?`<button class="tribtn" data-act="rvmenu"><span class="emoji dem">🚐</span><span class="dl">RV</span><small>Quick menu</small></button>`
+    ?`<button class="tribtn" data-act="rvmenu"><img src="${UI.rv}" alt=""><span class="dl">RV</span><small>Quick menu</small></button>`
     :`<button class="tribtn" data-act="tab" data-t="favs"><img src="${UI.fav}" alt=""><span class="dl">Favorites</span><small>${S.favs.length} saved</small></button>`;
   return `<div class="trio">${hot}${third}</div>`;
 }

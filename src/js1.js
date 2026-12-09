@@ -121,7 +121,7 @@ const logoImg=cls=>`<img class="${cls} appicon" src="${UI.appicon}" alt="Roady">
 /* ---- artwork cut from the approved Screen 01 (header scene + 3D Home/Work/Kids icons) ---- */
 const HDR='%%HDR%%',IMG3D={'🏠':'%%home%%','💼':'%%work%%','🎒':'%%kids%%'};
 const UI={};
-UI.hero='%%ui:hero%%';UI.appicon='%%ui:appicon%%';UI.avatar='%%ui:avatar%%';UI.home='%%ui:home%%';UI.work='%%ui:work%%';UI.gas='%%ui:gas%%';UI.food='%%ui:food%%';UI.pizza='%%ui:pizza%%';UI.shop='%%ui:shop%%';UI.park='%%ui:park%%';UI.sun='%%ui:sun%%';UI.cars='%%ui:cars%%';UI.fav='%%ui:fav%%';UI.saved='%%ui:saved%%';UI.routes='%%ui:routes%%';UI.hotel='%%ui:hotel%%';UI.travel='%%ui:travel%%';UI.mark='%%ui:mark%%';UI.hist='%%ui:hist%%';UI.gear='%%ui:gear%%';UI.car='%%ui:car%%';UI.cal='%%ui:cal%%';
+UI.hero='%%ui:hero%%';UI.appicon='%%ui:appicon%%';UI.avatar='%%ui:avatar%%';UI.home='%%ui:home%%';UI.work='%%ui:work%%';UI.rv='%%ui:rv%%';UI.gas='%%ui:gas%%';UI.food='%%ui:food%%';UI.pizza='%%ui:pizza%%';UI.shop='%%ui:shop%%';UI.park='%%ui:park%%';UI.sun='%%ui:sun%%';UI.cars='%%ui:cars%%';UI.fav='%%ui:fav%%';UI.saved='%%ui:saved%%';UI.routes='%%ui:routes%%';UI.hotel='%%ui:hotel%%';UI.travel='%%ui:travel%%';UI.mark='%%ui:mark%%';UI.hist='%%ui:hist%%';UI.gear='%%ui:gear%%';UI.car='%%ui:car%%';UI.cal='%%ui:cal%%';
 const miles=(a,b)=>{const r=x=>x*Math.PI/180,R=3958.8,dl=r(b.lat-a.lat),dn=r(b.lng-a.lng),h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const headerArt=()=>`<div class="sky"></div><img class="photo" alt="" src="${HDR}">`;
 const emo=(e,cls='em')=>IMG3D[e]?`<img class="${cls} em3d" alt="" src="${IMG3D[e]}">`:`<span class="${cls} emoji">${esc(e)}</span>`;
