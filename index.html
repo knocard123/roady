@@ -524,6 +524,10 @@ body.gated #scroll,body.gated #tabs,body.gated #layer{visibility:hidden}
 .pinpad button:active{transform:scale(.94);background:var(--tint)}
 .pinpad .ic{width:30px;height:30px}
 .gatelink{display:block;margin:22px auto 0;color:var(--b600);font-weight:700;font-size:15px;min-height:44px;padding:0 12px}
+
+/* stay-unlocked choices: 2x2 so labels fit on a phone */
+.relockseg{display:grid!important;grid-template-columns:1fr 1fr;gap:6px}
+.relockseg button{min-height:44px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -2181,7 +2185,16 @@ document.addEventListener('click',e=>{if(e.target.closest('a[data-cf]')){const c
 /* ---- sign-in, 4-digit PIN lock and Face ID ---- */
 const errText=e=>(e&&(e.message||e.error_description))||String(e||'unknown error');
 const gateFail=e=>{AUTH.entry='';AUTH.msg='Something went wrong: '+errText(e);paintGate()};
-const PIN_LS='roady.pin',FID_LS='roady.fid',LOCK_AFTER=5*60*1000;
+const PIN_LS='roady.pin',FID_LS='roady.fid',UNLOCKED_LS='roady.unlockedAt',RELOCK_LS='roady.relock',LOCK_AFTER=5*60*1000;
+const DAY=864e5;
+/* how long Roady stays open after a Face ID / PIN unlock. 0 = every time you open it */
+const RELOCK_OPTS=[[0,'Every time'],[DAY,'Once a day'],[7*DAY,'Every 7 days'],[30*DAY,'Every 30 days']];
+const relockMs=()=>{const v=lsGet(RELOCK_LS);return v===''?30*DAY:+v};
+function needsLock(awayMs){
+  const r=relockMs();
+  if(r===0)return awayMs==null||awayMs>LOCK_AFTER;
+  return Date.now()-(+lsGet(UNLOCKED_LS)||0)>r;
+}
 const lsGet=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}};
 const lsSet=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
 const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -2192,7 +2205,7 @@ let hiddenAt=0;
 
 async function pinHashOf(pin){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(AUTH.user.id+':'+pin));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function gate(view,msg){AUTH.view=view;AUTH.msg=msg||'';AUTH.entry='';paintGate()}
-function unlock(){AUTH.view=null;AUTH.entry='';AUTH.fails=0;AUTH.changing=false;paintGate();render()}
+function unlock(){lsSet(UNLOCKED_LS,String(Date.now()));AUTH.view=null;AUTH.entry='';AUTH.fails=0;AUTH.changing=false;paintGate();render()}
 function lockScreen(){gate('pin');if(lsGet(FID_LS))faceUnlock(true)}
 
 async function authStart(){
@@ -2210,7 +2223,7 @@ async function afterSignIn(session,fresh){
   try{ph=await cloudLoad();lsSet(PIN_LS,ph)}catch(e){}
   AUTH.pinHash=ph;render();
   if(!ph){gate('setpin');return}
-  if(fresh){unlock();return}
+  if(fresh||!needsLock(null)){unlock();return}
   lockScreen();
 }
 async function doSignIn(email,pw){
@@ -2298,6 +2311,7 @@ function securityCard(){
   const fid=!!lsGet(FID_LS),can=!!window.PublicKeyCredential;
   return `<div class="card stack"><h3 class="h3">Sign-in and security</h3><div class="cap">Signed in as ${esc(AUTH.user.email||'')}</div>
   <button class="row between" style="width:100%;min-height:56px;text-align:left" data-ga="fid" role="switch" aria-checked="${fid}"><div><div class="h3">Unlock with Face ID</div><div class="cap">${can?'Opens Roady with your face instead of the PIN screen. The PIN still works as a backup.':'Not available in this browser.'}</div></div><span class="toggle ${fid?'on':''}"></span></button>
+  <div><div class="h3" style="margin-bottom:8px">Ask for Face ID or PIN</div><div class="seg relockseg">${RELOCK_OPTS.map(([ms,l])=>`<button class="${relockMs()===ms?'on':''}" data-ga="relock" data-v="${ms}">${l}</button>`).join('')}</div><div class="cap" style="margin-top:6px">Your phone’s own lock still protects Roady in between. Signing out always asks for your password.</div></div>
   <button class="btn secondary block" data-ga="chpin">Change PIN</button>
   <button class="btn secondary block" data-ga="chpw">Change password</button>
   <button class="btn secondary block" data-ga="lock">Lock Roady now</button>
@@ -2320,7 +2334,8 @@ document.addEventListener('click',e=>{
   case'cancelpin':unlock();break;
   case'fid':if(lsGet(FID_LS)){lsSet(FID_LS,'');toast('Face ID is off.');render()}else faceEnroll();break;
   case'chpin':AUTH.changing=true;gate('oldpin');break;
-  case'lock':lockScreen();break;
+  case'lock':lsSet(UNLOCKED_LS,'');lockScreen();break;
+  case'relock':lsSet(RELOCK_LS,a.dataset.v);render();break;
   case'signout':signOut('');break;
   case'chpw':sheet(`<h2 class="h2">Change password</h2><form class="stack" data-form="chpw" style="margin-top:12px"><input class="input" name="pw" type="password" autocomplete="new-password" minlength="8" placeholder="New password (8+ characters)" aria-label="New password" required><input class="input" name="pw2" type="password" autocomplete="new-password" minlength="8" placeholder="Type it again" aria-label="Confirm new password" required><button class="btn primary block">Save password</button></form>`);break;
   }
@@ -2348,7 +2363,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){hiddenAt=Date.now();return}
-  if(AUTH.user&&!AUTH.view&&AUTH.pinHash&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER)lockScreen();
+  if(AUTH.user&&!AUTH.view&&AUTH.pinHash&&hiddenAt&&needsLock(Date.now()-hiddenAt))lockScreen();
 });
 
 

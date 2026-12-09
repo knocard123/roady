@@ -503,3 +503,7 @@ body.gated #scroll,body.gated #tabs,body.gated #layer{visibility:hidden}
 .pinpad button:active{transform:scale(.94);background:var(--tint)}
 .pinpad .ic{width:30px;height:30px}
 .gatelink{display:block;margin:22px auto 0;color:var(--b600);font-weight:700;font-size:15px;min-height:44px;padding:0 12px}
+
+/* stay-unlocked choices: 2x2 so labels fit on a phone */
+.relockseg{display:grid!important;grid-template-columns:1fr 1fr;gap:6px}
+.relockseg button{min-height:44px;white-space:nowrap}
